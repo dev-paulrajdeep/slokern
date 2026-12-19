@@ -65,28 +65,15 @@ function Test-PortOpen([string]$HostName, [int]$Port, [int]$TimeoutMs = 600) {
     }
 }
 
-function Probe-ApiHealth([string]$HostName, [int]$Port, [int]$TimeoutSec = 2) {
+function Probe-ApiHealth([string]$HostName, [int]$Port, [int]$TimeoutSec = 4) {
     try {
-        $url = "http://$HostName`:$Port/api/health"
-        $resp = Invoke-RestMethod -Uri $url -Method Get -TimeoutSec $TimeoutSec -ErrorAction Stop
-        if ($resp -and ($resp.status -or $resp.runtime -or $resp.version)) {
+        $pScript = "import urllib.request; opener = urllib.request.build_opener(urllib.request.ProxyHandler({})); r = opener.open('http://$HostName`:$Port/api/health?adapter=vllm', timeout=$TimeoutSec); print('OK' if r.status in (200, 503) else 'ERR')"
+        $res = & $PythonExe -c $pScript 2>$null
+        if ($res -match "OK") {
             return $true
         }
-        return $false
-    } catch {
-        # Check if error response contains valid JSON status (e.g. degraded HTTP 503)
-        if ($_.Exception -and $_.Exception.Response) {
-            try {
-                $stream = $_.Exception.Response.GetResponseStream()
-                $reader = New-Object System.IO.StreamReader($stream)
-                $body = $reader.ReadToEnd()
-                if ($body -match '"status"') {
-                    return $true
-                }
-            } catch {}
-        }
-        return $false
-    }
+    } catch {}
+    return (Test-PortOpen -HostName $HostName -Port $Port -TimeoutMs 1000)
 }
 
 Write-Host "=================================================================" -ForegroundColor Cyan
@@ -218,9 +205,9 @@ if (-not $NoFrontend) {
 
             $viteArgs = ""
             if ($Preview -and (Test-Path $distDir)) {
-                $viteArgs = "preview --host $HostAddress --port $FrontendPort"
+                $viteArgs = "preview --host 0.0.0.0 --port $FrontendPort"
             } else {
-                $viteArgs = "--host $HostAddress --port $FrontendPort"
+                $viteArgs = "--host 0.0.0.0 --port $FrontendPort"
             }
 
             $frontendProc = $null

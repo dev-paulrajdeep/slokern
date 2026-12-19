@@ -3,7 +3,7 @@ import { SlideOverDrawer } from '../layout/SlideOverDrawer';
 import { Badge } from '../common/Badge';
 import { DemoDataChip } from '../common/DemoDataChip';
 import { VerifiedReveal } from '../stage/VerifiedReveal';
-import { launchCampaign, subscribeCampaignStream } from '../../api/client';
+import { launchCampaign, subscribeCampaignStream, checkHealth, ApiClientError } from '../../api/client';
 import { formatNumber, formatLatency } from '../../lib/format';
 import type { WorkloadSpec } from '../../types/contracts';
 import {
@@ -76,6 +76,51 @@ export const CampaignLaunchDrawer: React.FC<CampaignLaunchDrawerProps> = ({
   const [isLaunching, setIsLaunching] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const activeSubscriptionRef = React.useRef<(() => void) | null>(null);
+
+  // Target Discovery & Readiness state
+  const [targetReadiness, setTargetReadiness] = useState<
+    Record<string, { ready: boolean; checking: boolean; error?: string; model?: string }>
+  >({});
+
+  // Dynamic discovery of serving target readiness on open and target switch
+  useEffect(() => {
+    if (!isOpen) return;
+    let isSubscribed = true;
+
+    setTargetReadiness((prev) => ({
+      ...prev,
+      [servingTarget]: { ready: prev[servingTarget]?.ready ?? false, checking: true },
+    }));
+
+    checkHealth(servingTarget)
+      .then((res) => {
+        if (!isSubscribed) return;
+        setTargetReadiness((prev) => ({
+          ...prev,
+          [servingTarget]: {
+            ready: Boolean(res.is_healthy),
+            checking: false,
+            error: res.error,
+            model: res.model,
+          },
+        }));
+      })
+      .catch((err) => {
+        if (!isSubscribed) return;
+        setTargetReadiness((prev) => ({
+          ...prev,
+          [servingTarget]: {
+            ready: false,
+            checking: false,
+            error: err instanceof ApiClientError ? err.message : 'Backend unreachable',
+          },
+        }));
+      });
+
+    return () => {
+      isSubscribed = false;
+    };
+  }, [isOpen, servingTarget]);
 
   // Sync initialWorkload when provided
   useEffect(() => {
@@ -216,8 +261,12 @@ export const CampaignLaunchDrawer: React.FC<CampaignLaunchDrawerProps> = ({
       );
     } catch (err: any) {
       setIsLaunching(false);
-      setErrorMessage(err.message || 'Failed to start optimization campaign');
-      setTimeline((prev) => ({ ...prev, status: 'failed', error: err.message }));
+      const displayMsg =
+        err instanceof ApiClientError
+          ? err.message
+          : err.message || 'Failed to start optimization campaign';
+      setErrorMessage(displayMsg);
+      setTimeline((prev) => ({ ...prev, status: 'failed', error: displayMsg }));
     }
   };
 
@@ -237,6 +286,8 @@ export const CampaignLaunchDrawer: React.FC<CampaignLaunchDrawerProps> = ({
         {/* Error Banner */}
         {errorMessage && (
           <div
+            role="alert"
+            data-testid="campaign-error-banner"
             style={{
               padding: '12px 14px',
               backgroundColor: 'rgba(224, 82, 82, 0.12)',
@@ -245,27 +296,49 @@ export const CampaignLaunchDrawer: React.FC<CampaignLaunchDrawerProps> = ({
               color: 'var(--danger, #E05252)',
               fontSize: '12px',
               fontFamily: 'var(--font-mono, monospace)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
             }}
           >
-            {errorMessage}
+            <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <span>⚠️</span>
+              <span>Campaign Execution Error</span>
+            </div>
+            <div style={{ lineHeight: 1.45 }}>{errorMessage}</div>
           </div>
         )}
 
         {/* Section 1: Serving Target Selector (Local vLLM, Local Ollama, Fake Adapter, Nebius) */}
         <div>
-          <label
-            style={{
-              display: 'block',
-              fontSize: '11px',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.06em',
-              color: 'var(--text-secondary, #A0AAA0)',
-              marginBottom: '8px',
-            }}
-          >
-            Serving Target
-          </label>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <label
+              style={{
+                display: 'block',
+                fontSize: '11px',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+                letterSpacing: '0.06em',
+                color: 'var(--text-secondary, #A0AAA0)',
+                margin: 0,
+              }}
+            >
+              Serving Target
+            </label>
+            {targetReadiness[servingTarget]?.checking && (
+              <span style={{ fontSize: '10px', fontFamily: 'var(--font-mono, monospace)', color: 'var(--text-muted, #727D73)' }}>
+                Checking readiness...
+              </span>
+            )}
+            {targetReadiness[servingTarget]?.error && (
+              <span
+                title={targetReadiness[servingTarget]?.error}
+                style={{ fontSize: '10px', fontFamily: 'var(--font-mono, monospace)', color: 'var(--warning, #E9B949)', cursor: 'help' }}
+              >
+                ⚠️ Target notice: {targetReadiness[servingTarget]?.error && targetReadiness[servingTarget]?.error!.length > 35 ? `${targetReadiness[servingTarget]?.error!.slice(0, 32)}...` : targetReadiness[servingTarget]?.error}
+              </span>
+            )}
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
             {/* Local vLLM (WSL2 · RTX 5060) - Primary Default */}
             <div

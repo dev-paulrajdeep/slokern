@@ -226,3 +226,58 @@ def test_full_frontend_api_lifecycle(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert status == 400
     assert "invalid run_id format" in json.loads(body).get("error", "").lower()
 
+
+def test_cors_preflight_and_campaign_endpoints() -> None:
+    """
+    Verifies NET-05 (CORS preflight handling) and campaign runner API contracts.
+    """
+    # 1. OPTIONS preflight on /api/campaigns/run
+    status, headers, body = handle_api_request("OPTIONS", "/api/campaigns/run")
+    assert status == 200
+    assert headers.get("Access-Control-Allow-Origin") == "*"
+    assert "OPTIONS" in headers.get("Access-Control-Allow-Methods", "")
+    assert "POST" in headers.get("Access-Control-Allow-Methods", "")
+    assert "Content-Type" in headers.get("Access-Control-Allow-Headers", "")
+    assert body == b""
+
+    # 2. OPTIONS preflight on /api/health
+    status, headers, _ = handle_api_request("OPTIONS", "/api/health")
+    assert status == 200
+    assert headers.get("Access-Control-Allow-Origin") == "*"
+
+    # 3. GET /api/runtime profile discovery
+    status, headers, body = handle_api_request("GET", "/api/runtime")
+    assert status == 200
+    profile = json.loads(body)
+    assert profile["status"] == "ok"
+    assert "adapter" in profile
+    assert "capability_preflight" in profile
+
+    # 4. Nebius target rejection in campaign runner (only tunable local/fake adapters supported)
+    status, _, body = handle_api_request(
+        "POST",
+        "/api/campaigns/run",
+        body={"adapter": "nebius", "workload": {"target_offered_rate": 5.0, "measurement_duration_s": 2}},
+    )
+    assert status == 400
+    nebius_err = json.loads(body)
+    assert "Invalid adapter" in nebius_err.get("error", "")
+
+    # 5. GET /api/campaigns listing
+    status, _, body = handle_api_request("GET", "/api/campaigns")
+    assert status == 200
+    camps = json.loads(body)
+    assert isinstance(camps, list)
+
+    # 6. GET /api/campaigns/<campaign_id> status retrieval
+    status, _, body = handle_api_request("GET", "/api/campaigns/cmp-nonexistent-999")
+    assert status == 404
+    err_camp = json.loads(body)
+    assert "not found" in err_camp.get("error", "").lower()
+
+    # 7. Campaign ID validation (security against path traversal)
+    status, _, body = handle_api_request("GET", "/api/campaigns/../../etc/passwd")
+    assert status == 400
+    assert "invalid campaign_id format" in json.loads(body).get("error", "").lower()
+
+

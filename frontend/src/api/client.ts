@@ -18,41 +18,232 @@ import type {
 } from '../types/contracts';
 import type { UICandidate, UIExperiment } from '../lib/adapters/viewModel';
 
-const runtimeEnv = (import.meta as any).env;
-const API_BASE = runtimeEnv?.VITE_API_URL ?? 'http://127.0.0.1:8001';
+export type ApiErrorKind =
+  | 'UNREACHABLE'
+  | 'HTTP_ERROR'
+  | 'CORS_ERROR'
+  | 'TIMEOUT'
+  | 'INVALID_PAYLOAD'
+  | 'UNKNOWN';
 
-class ApiClientError extends Error {
-  status: number;
-  constructor(message: string, status: number = 500) {
+export class ApiClientError extends Error {
+  readonly kind: ApiErrorKind;
+  readonly status: number;
+  readonly endpoint?: string;
+  readonly details?: unknown;
+
+  constructor(
+    message: string,
+    kind: ApiErrorKind = 'UNKNOWN',
+    status: number = 0,
+    endpoint?: string,
+    details?: unknown
+  ) {
     super(message);
     this.name = 'ApiClientError';
+    this.kind = kind;
     this.status = status;
+    this.endpoint = endpoint;
+    this.details = details;
   }
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const url = `${API_BASE}${endpoint}`;
+/**
+ * Resolves the API base URL centrally without hardcoding machine-specific IP addresses.
+ *
+ * Rules:
+ * 1. In browser environments (window defined):
+ *    - Always default to relative paths ("") so requests (/api/...) go through the same-origin reverse proxy.
+ *    - If an explicit VITE_API_URL or VITE_API_BASE_URL is provided, guard against:
+ *      a) Inference server ports (:8000 or :11434) -> fallback to relative proxy ("").
+ *      b) Loopback addresses (localhost or 127.0.0.1) -> fallback to relative proxy ("") because in hybrid
+ *         WSL2/Windows or multi-device environments, browser-side loopback refers to the client device,
+ *         not the host serving the app.
+ *      c) Non-loopback external URLs (e.g. https://api.slokern.ai) are preserved.
+ * 2. In non-browser environments (Node.js test runners):
+ *    - If explicit VITE_API_URL/VITE_API_BASE_URL is provided, use it (sanitized).
+ *    - Otherwise, default to loopback control-plane on port 8001 (http://127.0.0.1:8001).
+ */
+export function resolveApiBase(): string {
+  const runtimeEnv = (typeof import.meta !== 'undefined' ? (import.meta as any).env : null) || {};
+  const explicit = runtimeEnv.VITE_API_URL || runtimeEnv.VITE_API_BASE_URL;
+
+  const isBrowser = typeof window !== 'undefined' && Boolean(window.location);
+
+  if (isBrowser) {
+    if (explicit && typeof explicit === 'string' && explicit.trim() !== '') {
+      const trimmed = explicit.trim().replace(/\/+$/, '');
+      // Guard against inference server ports
+      if (trimmed.endsWith(':8000') || trimmed.endsWith(':11434')) {
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn(
+            `[SLOKern API] Warning: VITE_API_URL (${trimmed}) points to an inference server port (8000/11434), not the SLOKern control plane API (port 8001). Defaulting to relative proxy.`
+          );
+        }
+        return '';
+      }
+      // Guard against loopback in browser: loopback cannot cross WSL2 boundary
+      if (trimmed.includes('127.0.0.1') || trimmed.includes('localhost')) {
+        return '';
+      }
+      return trimmed;
+    }
+    return '';
+  }
+
+  // Non-browser / Node.js test environments
+  if (explicit && typeof explicit === 'string' && explicit.trim() !== '') {
+    const trimmed = explicit.trim().replace(/\/+$/, '');
+    if (trimmed.endsWith(':8000') || trimmed.endsWith(':11434')) {
+      return '';
+    }
+    return trimmed;
+  }
+
+  return 'http://127.0.0.1:8001';
+}
+
+/**
+ * Classifies fetch exceptions into actionable error categories:
+ * - CORS/preflight rejection
+ * - Network failure / backend unreachable
+ * - Request timeout
+ * - Generic communication failure
+ */
+export function classifyFetchError(err: any, url: string, endpoint: string): ApiClientError {
+  if (err instanceof ApiClientError) return err;
+
+  if (err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+    return new ApiClientError(
+      `Request to ${endpoint} timed out. The backend server may be busy or overloaded.`,
+      'TIMEOUT',
+      0,
+      endpoint
+    );
+  }
+
+  const msg = err?.message || '';
+  const isNetworkFailure =
+    msg.includes('NetworkError') ||
+    msg.includes('Failed to fetch') ||
+    msg.includes('Network request failed') ||
+    msg.includes('fetch failed') ||
+    err?.name === 'TypeError';
+
+  const isBrowser = typeof window !== 'undefined' && Boolean(window.location);
+  const isCrossOrigin =
+    isBrowser &&
+    url.startsWith('http') &&
+    !url.startsWith(window.location.origin);
+
+  if (isCrossOrigin && isNetworkFailure) {
+    return new ApiClientError(
+      `CORS/Preflight failure communicating with backend at ${url}. Browser origin '${window.location.origin}' could not complete the request. Ensure the backend CORS configuration allows this origin.`,
+      'CORS_ERROR',
+      0,
+      endpoint,
+      { originalError: msg, origin: window.location.origin, targetUrl: url }
+    );
+  }
+
+  if (isNetworkFailure) {
+    return new ApiClientError(
+      `SLOKern backend is unreachable at ${endpoint}. Ensure the control-plane API is running on port 8001.`,
+      'UNREACHABLE',
+      0,
+      endpoint,
+      { originalError: msg, targetUrl: url }
+    );
+  }
+
+  return new ApiClientError(
+    msg || `Communication failed with ${endpoint}`,
+    'UNKNOWN',
+    0,
+    endpoint,
+    { originalError: msg }
+  );
+}
+
+export interface RequestOptions extends RequestInit {
+  timeoutMs?: number;
+}
+
+export async function request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+  const apiBase = resolveApiBase();
+  const url = `${apiBase}${endpoint}`;
+  const timeoutMs = options.timeoutMs ?? 30000;
+
+  const controller = new AbortController();
+  const userSignal = options.signal;
+  let timer: any = null;
+
+  if (userSignal) {
+    userSignal.addEventListener('abort', () => controller.abort());
+  }
+
+  timer = setTimeout(() => {
+    controller.abort(new Error(`Request timeout after ${timeoutMs}ms`));
+  }, timeoutMs);
+
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
   };
 
   try {
-    const res = await fetch(url, { ...options, headers });
+    const res = await fetch(url, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+
     if (!res.ok) {
       let errMsg = `HTTP ${res.status} ${res.statusText}`;
+      let errPayload: any = null;
       try {
-        const errData = await res.json();
-        if (errData.error) errMsg = errData.error;
+        errPayload = await res.json();
+        if (errPayload?.error) errMsg = errPayload.error;
       } catch {
-        // ignore json parse error
+        // Response body is not JSON
       }
-      throw new ApiClientError(errMsg, res.status);
+
+      // Handle reverse proxy 502/503/504 backend-unreachable response
+      if (
+        (res.status === 502 || res.status === 503 || res.status === 504) &&
+        (errPayload?.code === 'BACKEND_UNREACHABLE' ||
+          errMsg.toLowerCase().includes('unreachable') ||
+          errMsg.toLowerCase().includes('bad gateway') ||
+          errMsg.toLowerCase().includes('gateway timeout'))
+      ) {
+        throw new ApiClientError(
+          `SLOKern backend control-plane is unreachable. Ensure the backend server is running on port 8001.`,
+          'UNREACHABLE',
+          res.status,
+          endpoint,
+          errPayload
+        );
+      }
+
+      throw new ApiClientError(errMsg, 'HTTP_ERROR', res.status, endpoint, errPayload);
     }
-    return (await res.json()) as T;
+
+    try {
+      return (await res.json()) as T;
+    } catch (parseErr: any) {
+      throw new ApiClientError(
+        `Invalid response payload from ${endpoint}: expected JSON but received unparseable response.`,
+        'INVALID_PAYLOAD',
+        res.status,
+        endpoint,
+        { parseError: parseErr?.message }
+      );
+    }
   } catch (err: any) {
     if (err instanceof ApiClientError) throw err;
-    throw new ApiClientError(err.message || 'Network connection failed', 0);
+    throw classifyFetchError(err, url, endpoint);
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 
@@ -138,23 +329,28 @@ export async function getReport(
 }
 
 export function getRunTraceUrl(runId: string): string {
-  return `${API_BASE}/api/runs/${encodeURIComponent(runId)}/trace`;
+  return `${resolveApiBase()}/api/runs/${encodeURIComponent(runId)}/trace`;
 }
 
 export async function fetchRunTrace(runId: string): Promise<string> {
   const url = getRunTraceUrl(runId);
-  const res = await fetch(url);
-  if (!res.ok) {
-    let errMsg = `Failed to fetch raw trace: HTTP ${res.status}`;
-    try {
-      const errJson = await res.json();
-      if (errJson.error) errMsg = errJson.error;
-    } catch {
-      // ignore
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      let errMsg = `Failed to fetch raw trace: HTTP ${res.status}`;
+      try {
+        const errJson = await res.json();
+        if (errJson.error) errMsg = errJson.error;
+      } catch {
+        // ignore
+      }
+      throw new ApiClientError(errMsg, 'HTTP_ERROR', res.status, url);
     }
-    throw new ApiClientError(errMsg, res.status);
+    return res.text();
+  } catch (err: any) {
+    if (err instanceof ApiClientError) throw err;
+    throw classifyFetchError(err, url, `/api/runs/${runId}/trace`);
   }
-  return res.text();
 }
 
 /**
@@ -171,7 +367,7 @@ export function subscribeRunProgress(
   let pollInterval: any = null;
 
   const startPolling = () => {
-    if (pollInterval) return;
+    if (pollInterval || isCancelled) return;
     pollInterval = setInterval(async () => {
       if (isCancelled) {
         clearInterval(pollInterval);
@@ -203,14 +399,14 @@ export function subscribeRunProgress(
             current_ttft_ms: status.metric_set?.ttft_ms?.p50 ?? null,
           });
         }
-      } catch (err: any) {
+      } catch {
         // keep polling
       }
     }, 600);
   };
 
   try {
-    const sseUrl = `${API_BASE}/api/runs/${encodeURIComponent(runId)}/events`;
+    const sseUrl = `${resolveApiBase()}/api/runs/${encodeURIComponent(runId)}/events`;
     const eventSource = new EventSource(sseUrl);
 
     eventSource.onmessage = (e) => {
@@ -226,7 +422,7 @@ export function subscribeRunProgress(
         } else {
           onProgress(data);
         }
-      } catch (err) {
+      } catch {
         // ignore parse error
       }
     };
@@ -243,7 +439,7 @@ export function subscribeRunProgress(
       if (eventSource) eventSource.close();
       if (pollInterval) clearInterval(pollInterval);
     };
-  } catch (err) {
+  } catch {
     startPolling();
     return () => {
       isCancelled = true;
@@ -259,11 +455,35 @@ export interface CampaignDispatchResponse {
   message: string;
 }
 
+export interface CampaignStatusResponse {
+  campaign_id: string;
+  status: string;
+  adapter?: string;
+  model_name?: string;
+  workload?: Record<string, any>;
+  slo?: Record<string, any>;
+  search_space?: Record<string, any>;
+  search_result?: Record<string, any>;
+  is_verified?: boolean;
+  artifact_paths?: Record<string, string | null>;
+  error?: string;
+}
+
 export async function launchCampaign(payload: Record<string, any>): Promise<CampaignDispatchResponse> {
   return request<CampaignDispatchResponse>('/api/campaigns/run', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
+}
+
+export async function getCampaignStatus(campaignId: string): Promise<CampaignStatusResponse> {
+  return request<CampaignStatusResponse>(`/api/campaigns/${encodeURIComponent(campaignId)}`, {
+    method: 'GET',
+  });
+}
+
+export async function listCampaigns(): Promise<CampaignStatusResponse[]> {
+  return request<CampaignStatusResponse[]>('/api/campaigns', { method: 'GET' });
 }
 
 export function subscribeCampaignStream(
@@ -273,7 +493,7 @@ export function subscribeCampaignStream(
   onError?: (err: any) => void
 ): () => void {
   let isClosed = false;
-  const sseUrl = `${API_BASE}/api/campaigns/${encodeURIComponent(campaignId)}/stream`;
+  const sseUrl = `${resolveApiBase()}/api/campaigns/${encodeURIComponent(campaignId)}/stream`;
   let eventSource: EventSource | null = null;
 
   try {
@@ -296,13 +516,14 @@ export function subscribeCampaignStream(
 
     eventSource.onerror = (err) => {
       if (!isClosed) {
-        onError?.(err);
         isClosed = true;
         eventSource?.close();
+        onError?.(err);
         onClose?.();
       }
     };
   } catch (err) {
+    isClosed = true;
     onError?.(err);
     onClose?.();
   }

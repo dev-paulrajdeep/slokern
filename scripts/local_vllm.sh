@@ -72,6 +72,13 @@ PY
   smoke|baseline)
     # CUDA 13.2 cannot compile the FlashInfer sampler with this host's GCC 16.
     export VLLM_USE_FLASHINFER_SAMPLER=0
+    # ZMQ uses a UUID socket name within the Linux 107-byte pathname limit.
+    export VLLM_RPC_BASE_PATH="${SLOKERN_LOCAL_IPC_DIR:-$(dirname "$XDG_CACHE_HOME")/ipc}"
+    mkdir -p "$VLLM_RPC_BASE_PATH"
+    if (( $(printf '%s' "$VLLM_RPC_BASE_PATH" | wc -c) > 70 )); then
+      echo 'Set SLOKERN_LOCAL_IPC_DIR to a shorter workspace path for vLLM IPC' >&2
+      exit 1
+    fi
     CUDA_HOME="$("$python_bin" -c 'import sysconfig; from pathlib import Path; print(Path(sysconfig.get_path("purelib")) / "nvidia" / "cu13")')"
     export CUDA_HOME VIRTUAL_ENV="$work_dir/venv"
     export PATH="$VIRTUAL_ENV/bin:$(dirname "$uv_bin"):$CUDA_HOME/bin:$PATH"
@@ -155,6 +162,7 @@ PY
     fi
     printf '%q ' env "VLLM_USE_FLASHINFER_SAMPLER=$VLLM_USE_FLASHINFER_SAMPLER" \
       "VLLM_SERVER_DEV_MODE=${VLLM_SERVER_DEV_MODE:-0}" "HF_HUB_OFFLINE=$HF_HUB_OFFLINE" \
+      "VLLM_RPC_BASE_PATH=$VLLM_RPC_BASE_PATH" \
       "$vllm_bin" serve Qwen/Qwen3-1.7B "${launch_args[@]}" > "$run_dir/launch.txt"
     printf '\n' >> "$run_dir/launch.txt"
     "$vllm_bin" serve Qwen/Qwen3-1.7B "${launch_args[@]}" > "$run_dir/server.log" 2>&1 &

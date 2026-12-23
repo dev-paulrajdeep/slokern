@@ -62,6 +62,7 @@ async def fingerprint(session, origin, limits=(4, 1024)):
     observed = scheduler_readback(info, limits)
     config = info["vllm_config"]
     launch = shlex.split((origin / "launch.txt").read_text())
+    serve_index = launch.index("serve")
     log = (origin / "server.log").read_text()
     if "Using FlashAttention version 2" not in log or "attention |    28 | FLASH_ATTN" not in log:
         raise RuntimeError("The running model did not confirm FlashAttention 2")
@@ -86,9 +87,9 @@ async def fingerprint(session, origin, limits=(4, 1024)):
         "effective_flashinfer_sampler": False,
         "effective_attention": "FlashAttention 2",
         "effective_dtype": str(config["model_config"]["dtype"]),
-        "launch_environment": launch[1:4],
-        "model": launch[6],
-        "launch_flags": launch[7:],
+        "launch_environment": launch[1:serve_index - 1],
+        "model": launch[serve_index + 1],
+        "launch_flags": launch[serve_index + 2:],
     }
 
 

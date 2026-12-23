@@ -66,8 +66,13 @@ async def fingerprint(session, origin, limits=(4, 1024)):
     log = (origin / "server.log").read_text()
     if "Using FlashAttention version 2" not in log or "attention |    28 | FLASH_ATTN" not in log:
         raise RuntimeError("The running model did not confirm FlashAttention 2")
-    if f"Chunked prefill is enabled with max_num_batched_tokens={limits[1]}." not in log:
-        raise RuntimeError("The scheduler startup log did not corroborate the batch token limit")
+    corroboration = (
+        f"Chunked prefill is enabled with max_num_batched_tokens={limits[1]}.",
+        f"Running FlashInfer autotune with {limits[1]} tokens and token buckets",
+    )
+    matching = [message for message in corroboration if message in log]
+    if not matching:
+        raise RuntimeError("The scheduler and warm-up logs did not corroborate the batch token limit")
     if "[w=bfloat16]" not in log or "device_config=cuda" not in log:
         raise RuntimeError("The running model did not confirm CUDA BF16")
     root = Path((origin / "model-snapshot.txt").read_text().strip())
@@ -82,6 +87,8 @@ async def fingerprint(session, origin, limits=(4, 1024)):
         "benchmark_script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "model_revision": root.name,
         "effective_scheduler": observed,
+        "scheduler_log_corroboration": matching,
+        "effective_chunked_prefill": config["scheduler_config"]["enable_chunked_prefill"],
         "scheduler_overrides": {key: config["scheduler_config"].get(key) for key in
                                 ("max_num_active_seqs", "max_num_scheduled_tokens")},
         "effective_flashinfer_sampler": False,

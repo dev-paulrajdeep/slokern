@@ -41,7 +41,8 @@
         "monetary_cost_per_token",
         "monetary_cost_per_1k_requests",
         "gpu_seconds_per_request",
-        "max_throughput_under_slo"
+        "max_throughput_under_slo",
+        "min_p95_ttft"
       ],
       "title": "RankingObjective",
       "type": "string"

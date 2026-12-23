@@ -1,0 +1,21 @@
+{
+  "slo": {
+    "slo_id": "local-vllm-600-frozen-2026-12-24",
+    "min_sample_count": 570,
+    "constraints": [
+      {"metric_name": "ttft_ms", "statistic": "p95", "threshold": 120, "unit": "ms", "operator": "<="},
+      {"metric_name": "e2e_latency_ms", "statistic": "p95", "threshold": 1500, "unit": "ms", "operator": "<="},
+      {"metric_name": "error_rate", "statistic": "mean", "threshold": 0.01, "unit": "fraction", "operator": "<="},
+      {"metric_name": "request_throughput_rps", "statistic": "mean", "threshold": 2.85, "unit": "requests/s", "operator": ">="}
+    ]
+  },
+  "requests": 600,
+  "offered_rate_rps": 3,
+  "rounds": 3,
+  "order_seed": 20261224,
+  "reference_gpu_temp_c": 58.25,
+  "prior_ttft_spread_ms": 1.73,
+  "campaign_deadline_s": 10800,
+  "baseline": [4, 1024],
+  "candidates": [[2, 512], [2, 2048], [8, 512], [8, 2048]]
+}

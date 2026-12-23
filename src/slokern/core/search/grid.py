@@ -103,6 +103,9 @@ def extract_ranking_metric(
     if metric_set is None:
         return None
 
+    if objective == RankingObjective.MIN_P95_TTFT:
+        return metric_set.ttft_ms.p95 if metric_set.ttft_ms is not None else None
+
     if objective == RankingObjective.MAX_THROUGHPUT_UNDER_SLO:
         # Prefer output token throughput; fallback to request throughput
         if metric_set.token_throughput_tps > 0:
@@ -198,9 +201,9 @@ class GridSearchController:
                 "budget.max_cost_limit cannot be enforced without an authoritative "
                 "pricing source; no runs were started"
             )
-        if ranking_objective != RankingObjective.MAX_THROUGHPUT_UNDER_SLO:
+        if ranking_objective not in (RankingObjective.MAX_THROUGHPUT_UNDER_SLO, RankingObjective.MIN_P95_TTFT):
             raise SearchConfigurationError(
-                "Only MAX_THROUGHPUT_UNDER_SLO is currently supported; monetary "
+                "Only MAX_THROUGHPUT_UNDER_SLO and MIN_P95_TTFT are currently supported; monetary "
                 "pricing and GPU allocation are not verified"
             )
 
@@ -331,7 +334,15 @@ class GridSearchController:
 
             ranked = rank_candidates(evaluated, ranking_objective)
             winner = ranked[0] if ranked else None
-            if winner is None:
+            if ranking_objective == RankingObjective.MIN_P95_TTFT:
+                rationale = (
+                    f"Selected candidate '{winner.candidate_id}': lowest p95 TTFT "
+                    f"({winner.ranking_metric:g} ms) among FEASIBLE tested candidates. "
+                    "Ties are broken by candidate ID."
+                    if winner is not None else
+                    "No FEASIBLE candidate had finite p95 TTFT. No recommendation was selected."
+                )
+            elif winner is None:
                 rationale = (
                     "No FEASIBLE candidate had finite output-token throughput; "
                     "no recommendation was selected."

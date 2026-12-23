@@ -23,6 +23,7 @@ export type ArrivalMode = 'poisson' | 'constant' | 'closed';
 export type CostAccountingMode = 'mode_a_monetary' | 'mode_b_proxy';
 
 export type RankingObjective =
+  | 'min_p95_ttft'
   | 'monetary_cost_per_token'
   | 'monetary_cost_per_1k_requests'
   | 'gpu_seconds_per_request'

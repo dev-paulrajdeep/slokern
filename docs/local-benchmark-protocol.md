@@ -218,3 +218,24 @@ python -c "import urllib.request; resp = urllib.request.urlopen('http://localhos
 # 3. Full Campaign Run (Once Adapter is Wired)
 slokern optimize --adapter vllm --endpoint http://localhost:8000 --model slokern-qwen3-1.7b --verify
 ```
+
+## December 2026 laptop benchmark extension
+
+The Arch Linux BF16 campaign uses the Phase 2 harness and experimental lockfile. This is a distinct workload from the historical ladder above. The launcher fingerprints the pinned model, software, driver, attention and sampler settings, AC state, and effective scheduler limits. Run Phase 2 with **bash scripts/local_vllm.sh phase2** on the approved GPU host. For publication, regenerate tables from the raw traces and record the exact checkout and commands.
+
+### Phase 3 proposal, pending approval
+
+- Add **MIN_P95_TTFT** to RankingObjective and its generated contract schemas. Extend the grid controller to use an ascending, finite p95 TTFT in milliseconds after the deterministic feasibility evaluator. Add contract round-trip, malformed and missing metric, hard-constraint precedence, deterministic tie, and no-feasible-candidate tests. Keep ranking in the grid controller.
+- Ratify the scheduler grid before starting. The proposed five configs are the baseline (4, 1024) and {2, 8} × {512, 2048}, stated as maximum sequences and maximum batched tokens. Each server restart must pass effective scheduler read-back. Freeze the approved Phase 2 SLOs, offered rate, fixture, readiness and warm-up sequence, and thermal gate.
+- Run three rounds of all five configurations, independently shuffling each round with a saved seed and saving the realized order. Run a final baseline as a drift check outside the three-round ranking dataset. Set an explicit campaign budget for the 15 scored runs, the final drift baseline, and two independent verification runs.
+- Report the median and min–max range of run-level p95 TTFT, along with p95 end-to-end latency, achieved requests per second, and error counts. Require sufficient valid evidence from all rounds. Treat p95 TTFT differences within the Phase 2 baseline max–min spread as ties and use canonical candidate IDs for determinism. A candidate within that spread of the baseline is **no measurable improvement**. A drift check outside the declared tolerance makes the comparison inconclusive pending diagnosis.
+- Freeze the selected candidate and the baseline specification. After an approved reboot, rerun both with fresh run IDs, fresh raw traces, and read-back of the environment and applied settings. Report negative, failed, or inconclusive verification explicitly.
+- Extend the fresh-clone command to consume the frozen campaign specification only after Phase 3 is approved. Generate every public table and chart from raw artifacts. Update REPORT.md with hardware, driver, methods, results, limitations, and commands. Before publication, review the generated report and retained evidence for tokens, user names, and private host and filesystem paths. Publish only a separately reviewed artifact set.
+
+### Frozen Phase 3 campaign
+
+The approved limits are p95 TTFT ≤ 120 ms, p95 end-to-end latency ≤ 1500 ms, error rate ≤ 1%, achieved request rate ≥ 2.85 requests/s, and at least 570 valid requests out of 600. The policy and restart budget are in experiments/configs/local_vllm_phase3.json. The achieved-rate constraint includes queue drain. Generator validity uses the declared offer window and dispatch lag. The rate remains 3 requests/s.
+
+Run **bash scripts/local_vllm.sh phase3 --dry-run** for five fresh launches with one exact-length streaming probe per configuration. Run **bash scripts/local_vllm.sh phase3** for the three seeded rounds and the repeat baseline. The wrapper records the complete order before any scoring and stops the server after each attempt. For a fresh offline checkout, reuse an explicitly supplied workspace cache and verified wheelhouse through SLOKERN_LOCAL_CACHE_DIR and SLOKERN_LOCAL_WHEELHOUSE. Wheels with direct URLs are accepted from that wheelhouse only after their pinned SHA-256 checks match.
+
+Use the larger of 1.73 ms and the max–min baseline p95 TTFT spread across the three round baselines plus the repeat baseline. Candidate feasibility requires all three scored attempts to pass. When the leading p95 TTFT is within the threshold of a feasible baseline, preserve the baseline and record no measurable improvement. Post-reboot verification is a separate phase.

@@ -27,12 +27,14 @@ def test_vllm_default_endpoint_and_model():
     assert adapter.model_name == "slokern-qwen3-1.7b"
     assert adapter.runtime_name == "vllm"
 
-    fp = adapter.get_environment_fingerprint()
+    with patch.object(adapter._opener, "open", side_effect=OSError):
+        fp = adapter.get_environment_fingerprint()
     assert fp["provider"] == "vllm"
     assert fp["endpoint_host"] == "localhost:8000"
     assert fp["is_simulated"] is False
     assert fp["security_boundary"] == "strict_loopback"
-    assert fp["execution_mode"] == "enforce_eager"
+    assert fp["settings_source"] == "unavailable"
+    assert "execution_mode" not in fp and "max_num_seqs" not in fp
 
 
 def test_vllm_rejects_non_loopback():
@@ -385,3 +387,20 @@ def test_vllm_prometheus_cross_check_configurable_threshold():
     assert res_strict["skew_warning"] is True
     assert res_strict["skew_threshold_ms"] == 10.0
 
+
+
+def test_allowlisted_runtime_readback():
+    adapter = VLLMServingAdapter()
+    info = {"vllm_config": {
+        "model_config": dict(max_model_len=768, dtype="torch.bfloat16", enforce_eager=False),
+        "scheduler_config": dict(max_num_seqs=6, max_num_batched_tokens=768,
+                                 enable_chunked_prefill=True, async_scheduling=True,
+                                 max_num_queued_reqs=None, max_num_active_seqs=None,
+                                 max_num_scheduled_tokens=None),
+        "cache_config": dict(gpu_memory_utilization=.75, enable_prefix_caching=False),
+    }, "system_env": "do not store"}
+    with patch.object(adapter._opener, "open") as op:
+        op.return_value.__enter__.return_value.read.return_value = json.dumps(info).encode()
+        fp = adapter.get_environment_fingerprint()
+    assert fp["max_num_seqs"] == 6 and fp["max_model_len"] == 768
+    assert fp["execution_mode"] == "non_eager" and "system_env" not in fp

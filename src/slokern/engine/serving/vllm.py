@@ -25,6 +25,7 @@ from slokern.engine.serving.base import (
 )
 from slokern.engine.serving.capabilities import ParameterSpec, RuntimeCapabilities
 from slokern.engine.serving.ollama import StrictLoopbackRedirectHandler, _probe_local_gpu
+from slokern.engine.serving.readback import engine_settings
 from slokern.engine.store.redact import sanitize_secret_message
 
 
@@ -232,18 +233,20 @@ class VLLMServingAdapter(BaseServingAdapter):
             "runtime_name": self.runtime_name,
             "model_name": self.model_name,
             "is_simulated": False,
-            "security_boundary": "strict_loopback",
-            "execution_mode": "enforce_eager",
-            "attention_backend": "FlashAttention-2",
-            "max_model_len": 4096,
-            "max_num_seqs": 2,
-            "gpu_memory_utilization": 0.80,
-            "dtype": "bfloat16",
-            "evidence_classification": "LIVE",
+            "security_boundary": "strict_loopback" if parsed.hostname in ("localhost", "127.0.0.1", "::1") else "remote",
+            "settings_source": "unavailable",
         }
-        gpu = _probe_local_gpu()
-        if gpu:
-            fp.update(gpu)
+        if fp["security_boundary"] == "strict_loopback":
+            gpu = _probe_local_gpu()
+            if gpu:
+                fp.update(gpu)
+            try:
+                url = self.base_url + "/server_info?config_format=json"
+                with self._opener.open(url, timeout=min(5.0, self.timeout_s)) as response:
+                    fp.update(engine_settings(json.loads(response.read(2**20))))
+                fp["settings_source"] = "server_info"
+            except (OSError, ValueError, TypeError, KeyError) as exc:
+                fp["readback_error"] = type(exc).__name__
         return fp
 
     def check_readiness(self) -> Dict[str, Any]:

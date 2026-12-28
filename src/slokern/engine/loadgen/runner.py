@@ -76,7 +76,8 @@ async def _async_dispatch_loop(
 
     t_start = time.time()
     schedule = ArrivalSchedule.from_workload_spec(workload, seed=seed, start_time=t_start)
-    slots = list(schedule)
+    bounded = os.environ.get("SLOKERN_BOUNDED_DISPATCH") == "1"
+    slots = schedule if bounded else list(schedule)
 
     async def _dispatch_single_request(slot: ArrivalSlot) -> None:
         async with semaphore:
@@ -215,12 +216,24 @@ async def _async_dispatch_loop(
             recorder.record(measurement)
 
     # Open-loop dispatch schedule
-    tasks: List[asyncio.Task] = []
+    tasks: List[asyncio.Task[None]] = []
     task_error: Optional[str] = None
     try:
         for slot in slots:
             if is_cancelled is not None and is_cancelled():
                 break
+            if bounded and len(tasks) >= concurrency_limit:
+                # Keep original due times even under backpressure. Rebased arrivals
+                # would hide generator lag and change the offered workload.
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                for finished in tasks:
+                    if finished in done:
+                        error = finished.exception() if not finished.cancelled() else asyncio.CancelledError()
+                        if error is not None and task_error is None:
+                            task_error = f"{type(error).__name__}: {error}"
+                tasks = [task for task in tasks if task not in done]
+                if is_cancelled is not None and is_cancelled():
+                    break
             now = time.time()
             wait_time = slot.scheduled_at - now
             if wait_time > 0:

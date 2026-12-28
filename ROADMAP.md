@@ -1,5 +1,15 @@
 # SLOKern Engineering Roadmap & Practical Execution Guide
 
+**Local goodput review · 2026-12-28 UTC** — [Audit and decision order](docs/audit/overhaul-plan.md)
+
+| Scope | New work | Validation | Next gate |
+|---|---|---|---|
+| TASK-06 | Opt-in bounded asyncio dispatch | STATIC | Deferred backlog and cancellation tests |
+| TASK-07 / TASK-10 / TASK-14 | Measurement and selection audit only | STATIC | Reconcile raw rows, drain and tail latency |
+| TASK-21 | Separate offline laptop launch profile | STATIC | [Deferred A/B plan](docs/audit/test-plan.md) |
+
+Historical task ratings and BLK-04/17 remain unchanged. No GPU run or performance claim.
+
 > **Product:** SLOKern — *Optimize inference. Verify performance.*  
 > **Document Type:** Canonical Engineering Delivery Roadmap & Practical Operating Guide  
 > **Authority:** Aligned with [README.md](README.md), [docs/implementation-status.md](docs/implementation-status.md), [docs/ownership.md](docs/ownership.md), and [AGENTS.md](AGENTS.md)  

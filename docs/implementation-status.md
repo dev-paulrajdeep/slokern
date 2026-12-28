@@ -1,5 +1,31 @@
 # SLOKern Implementation Status & MVP Scope Freeze
 
+**2026-12-28 UTC · Local goodput audit** — [Architecture](audit/architecture.md) and [risks](audit/findings.md).
+TASK-06 async backpressure (8c3e584) and the TASK-21 laptop experiment launcher
+(15b7461) are IMPLEMENTED with STATIC validation only. Only
+`SLOKERN_BOUNDED_DISPATCH=1` opts in. The standalone launcher prints unless
+`--serve` is explicit and both `--eight-seqs` and `--cap-inflight` default off.
+TASK-07/10/14 policy and contracts are unchanged. BLK-04/17 remain open for the
+provider path. The laptop profile cannot establish provider readiness.
+
+Python 3.12.12 compile/import checks and diff whitespace check passed in the
+isolated worktree. System Python lacked Pydantic. The commands below used local
+packages with startup hooks disabled. Ruff and mypy were unavailable. Tests,
+serving, GPU queries, benchmarks and verification were NOT RUN by request.
+Next gate is the [deferred protocol](audit/test-plan.md). No validation promotion.
+
+```bash
+set -e
+P=../local-vllm/venv/bin/python
+export PYTHONPATH=src:../local-vllm/venv/lib/python3.12/site-packages
+$P -S -m compileall -q -f src/slokern/engine/loadgen/runner.py src/slokern/engine/serving/local_profile.py tests/unit/engine/{loadgen/test_bounded_dispatch,serving/test_local_profile}.py
+$P -S -m compileall -q -f src tests scripts
+$P -S -c 'import slokern; from slokern.contracts import *; from slokern.core.evaluator.evaluate import evaluate_slo; from slokern.engine.loadgen import runner; from slokern.engine.serving import local_profile'
+git diff --check main
+sed -n '/^```bash$/,/^```$/p' docs/audit/test-plan.md | sed '/^```/d' | bash -n
+sed -n '/^import asyncio, json, os, sys$/,/^asyncio.run(run())$/p' docs/audit/test-plan.md | python -S -c 'import sys; compile(sys.stdin.read(), "test-plan", "exec")'
+```
+
 > **Vercel deployment (2026-10-30):** Frontend static bundle deployed to production project `slokern`; deployment `dpl_GEB3EoUmbWRdEQGniAyqa5peeqf5` is **READY** with alias [`https://slokern.vercel.app`](https://slokern.vercel.app). Project SSO protection was disabled with user approval to make the demo publicly accessible. Direct HTTPS checks returned `200` for the app HTML, JavaScript bundle, and stylesheet. This is a static **DEMO DATA** deployment; no backend is deployed or configured. No TASK-17/TASK-18 completion or live API status is implied.
 
 > **Decision-integrity reconciliation (2026-10-30):** Targeted API and frontend changes now read the selected audit campaign's workload, constraints, candidate measurements, evaluator results, search metadata, smoke evidence, and verification comparisons from persisted sources. Validation for this change: API route tests 3/3, frontend tests 19/19, production frontend build passed. This does not promote TASK-17 or TASK-18 to complete: overall API/SSE integration remains deferred and the UI retains explicit DEMO DATA paths. Five selected run records still contain stale raw-artifact URIs; they were not edited pending approval. Full findings and candidate evidence: [decision-integrity audit](decision-integrity-audit.md).

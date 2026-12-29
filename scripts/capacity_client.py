@@ -1,10 +1,9 @@
 """Local 512/64 workload. Uses only installed benchmark-environment dependencies."""
 import asyncio
+import gc
 import json
 import time
 from pathlib import Path
-
-import aiohttp
 
 from slokern.core.metrics.capacity import decode, score
 
@@ -18,6 +17,7 @@ def save(path, data):
 
 
 async def request(session, prompt, index, due):
+    import aiohttp
     delay = due - clock()
     if delay > 0:
         await asyncio.sleep(delay)
@@ -56,15 +56,15 @@ async def request(session, prompt, index, due):
 
 async def window(session, prompts, path, count, rate, *, sweep=True, warm=False, bounded=False):
     path.mkdir()
+    gc.collect()
+    gc_before = [s["collections"] for s in gc.get_stats()]
     start = clock() + .25
     save(path/"schedule.json", dict(count=count, rate=rate, start=start, sweep=sweep, warm=warm))
-    rows = []
     pending = set()
     with (path/"requests.jsonl").open("x") as trace:
         async def one(i, due):
             row = await request(session, prompts[i % len(prompts)], i, due)
             row["run_id"] = path.parent.name + "-" + path.name
-            rows.append(row)
             trace.write(json.dumps(row, separators=(",", ":")) + "\n")
             trace.flush()
         try:
@@ -91,6 +91,11 @@ async def window(session, prompts, path, count, rate, *, sweep=True, warm=False,
             for task in pending:
                 task.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
+    gc_after = [s["collections"] for s in gc.get_stats()]
+    gc_delta = {f"gen{idx}": gc_after[idx] - gc_before[idx] for idx in range(len(gc_after))}
+    save(path/"gc.json", dict(collections_delta=gc_delta))
+    with (path/"requests.jsonl").open() as trace:
+        rows = [json.loads(line) for line in trace]
     result = score(rows, rate, count, POLICY, sweep=sweep)
     save(path/"metrics.json", result)
     if warm and result["errors"]:

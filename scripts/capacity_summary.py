@@ -32,7 +32,9 @@ def summarize(root):
             summary.update(run=arm.name+"/"+trial.name, commit=settings["commit"],
                            first_c=read(arm/(trial.name+"-before.json"))["temp_c"],
                            peak_mib=max(s["used_mib"] for s in active),
-                           peak_c=max(s["temp_c"] for s in active))
+                           peak_c=max(s["temp_c"] for s in active),
+                           min_sm_mhz=min(s["sm_mhz"] for s in active),
+                           sw_power_cap_frac=sum(1 for s in active if s.get("reasons", 0) & 0x04) / len(active))
             for key in ("gpu_pct","mem_pct","sm_mhz","watts","num_requests_running",
                         "num_requests_waiting","kv_cache_usage_perc","num_preemptions_total"):
                 values = [s[key] for s in active if key in s]

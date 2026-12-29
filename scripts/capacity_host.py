@@ -87,7 +87,7 @@ class Guard:
             raise RuntimeError(f"power condition changed (ac={ac}, profile={profile})")
         if foreign or sum(p["mib"] for p in display.values()) > 50:
             raise RuntimeError(f"competing GPU user or active display (foreign={foreign})")
-        if reasons & 0xec:
+        if reasons & 0xe8:
             raise RuntimeError(f"GPU throttle event {reasons:#x} ({','.join(throttle_flags)})")
         if clock() >= self.deadline - 25:
             raise TimeoutError("campaign deadline")

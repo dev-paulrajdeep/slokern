@@ -81,21 +81,21 @@ async def measure(session, name, rate, seconds, bounded=False):
     for attempt in range(90):
         temp = guard.last["temp_c"]
         if abs(temp-p["start_temp_c"]) <= p["tolerance_c"]:
-            break
-        if temp < p["start_temp_c"]:
+            # Snapshot NVML immediately (<1 ms) instead of spawning pmon during idle gap.
+            save(out/(name+"-before.json"), guard.sample())
+            if abs(guard.last["temp_c"]-p["start_temp_c"]) <= p["tolerance_c"]:
+                break
+        if guard.last["temp_c"] < p["start_temp_c"]:
             await window(session, prompts[-16:], out/f"warm-{name}-{attempt}", 12, 3, warm=True)
         else:
             await asyncio.sleep(2)
     else:
         raise RuntimeError(f"thermal gate timeout (last temp={guard.last['temp_c']})")
-    await guard.boundary(out/(name+"-before.json"))
-    if abs(guard.last["temp_c"]-p["start_temp_c"]) > p["tolerance_c"]:
-        raise RuntimeError(f"temperature drift ({guard.last['temp_c']})")
     if deadline-clock() < seconds+45:
         raise TimeoutError("budget")
     result = await window(session, prompts[:600], out/name, round(rate*seconds), rate, bounded=bounded)
-    await guard.boundary(out/(name+"-after.json"))
-    print(name, result)
+    save(out/(name+"-after.json"), guard.sample())
+    print(name, result, flush=True)
     if result["errors"] == result["count"]:
         raise RuntimeError("all failed")
     if result["verdict"] == "INCONCLUSIVE":

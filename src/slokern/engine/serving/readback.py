@@ -21,4 +21,15 @@ def engine_settings(info: dict) -> dict:
         if type(result[key]) is not int or result[key] <= 0:
             raise ValueError("invalid scheduler or model limit")
     result["execution_mode"] = "enforce_eager" if result["enforce_eager"] else "non_eager"
+    for opt_key in ("scheduling_policy", "long_prefill_token_threshold", "max_num_partial_prefills", "stream_interval"):
+        if opt_key in sched:
+            result[opt_key] = sched[opt_key]
+    comp = cfg.get("compilation_config") or {}
+    if isinstance(comp, dict):
+        for comp_key in ("mode", "cudagraph_mode", "cudagraph_capture_sizes", "max_cudagraph_capture_size"):
+            if comp_key in comp:
+                result[f"compilation_{comp_key}"] = comp[comp_key]
+    attn = cfg.get("attention_config") or {}
+    if isinstance(attn, dict) and "backend" in attn:
+        result["attention_backend"] = attn["backend"]
     return result

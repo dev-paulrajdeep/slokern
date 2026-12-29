@@ -51,3 +51,25 @@ def test_lag_and_latency():
     assert score([late], 1, 1, POLICY, sweep=False)["verdict"] == "INCONCLUSIVE"
     slow = dict(sample(), end=1.6, groups=[(.121, list(range(64)))])
     assert score([slow], 1, 1, POLICY, sweep=False)["reasons"] == ["TTFT", "E2E"]
+
+
+def test_readback_optional_fields():
+    from slokern.engine.serving.readback import engine_settings
+    info = {"vllm_config": {
+        "model_config": dict(max_model_len=1024, dtype="torch.bfloat16", enforce_eager=False),
+        "scheduler_config": dict(
+            max_num_seqs=8, max_num_batched_tokens=2048,
+            enable_chunked_prefill=True, async_scheduling=True,
+            max_num_queued_reqs=None, max_num_active_seqs=None,
+            max_num_scheduled_tokens=None,
+            scheduling_policy="fcfs", long_prefill_token_threshold=0,
+        ),
+        "cache_config": dict(gpu_memory_utilization=0.9, enable_prefix_caching=False),
+        "compilation_config": dict(mode=3, cudagraph_mode="FULL_DECODE_ONLY"),
+        "attention_config": dict(backend="FLASH_ATTN"),
+    }}
+    cfg = engine_settings(info)
+    assert cfg["execution_mode"] == "non_eager"
+    assert cfg["compilation_cudagraph_mode"] == "FULL_DECODE_ONLY"
+    assert cfg["attention_backend"] == "FLASH_ATTN"
+    assert cfg["scheduling_policy"] == "fcfs"

@@ -61,19 +61,30 @@ async def window(session, prompts, path, count, rate, *, sweep=True, warm=False,
     rows = []
     pending = set()
     with (path/"requests.jsonl").open("x") as trace:
-        async def one(i):
-            row = await request(session, prompts[i % len(prompts)], i, start + i/rate)
+        async def one(i, due):
+            row = await request(session, prompts[i % len(prompts)], i, due)
             row["run_id"] = path.parent.name + "-" + path.name
             rows.append(row)
             trace.write(json.dumps(row, separators=(",", ":")) + "\n")
             trace.flush()
         try:
             for i in range(count):
+                due = start + i / rate
+                delay = due - clock()
+                if delay > 0:
+                    await asyncio.sleep(delay)
                 if bounded and len(pending) >= 128:
                     done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
                     for task in done:
                         task.result()
-                pending.add(asyncio.create_task(one(i)))
+                # Reap finished tasks eagerly so pending stays proportional to concurrency.
+                if pending:
+                    done = {t for t in pending if t.done()}
+                    if done:
+                        pending -= done
+                        for task in done:
+                            task.result()
+                pending.add(asyncio.create_task(one(i, due)))
             await asyncio.gather(*pending)
             await asyncio.sleep(max(0, start + count/rate - clock()))
         finally:

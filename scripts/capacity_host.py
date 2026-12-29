@@ -13,6 +13,15 @@ import pynvml as nv
 from capacity_client import URL, clock, save
 
 
+THROTTLE_BITS = {
+    0x04: "SW_POWER_CAP",
+    0x08: "HW_SLOWDOWN",
+    0x20: "SW_THERMAL_SLOWDOWN",
+    0x40: "HW_THERMAL_SLOWDOWN",
+    0x80: "HW_POWER_BRAKE_SLOWDOWN",
+}
+
+
 class Guard:
     def __init__(self, root, deadline):
         nv.nvmlInit()
@@ -28,7 +37,7 @@ class Guard:
         self.model = nv.nvmlDeviceGetName(self.device)
         if "RTX 5060 Laptop" not in self.model:
             raise RuntimeError("unexpected GPU")
-        if subprocess.check_output(["powerprofilesctl", "get"], text=True).strip() != "performance":
+        if subprocess.check_output(["/usr/bin/python", "/usr/bin/powerprofilesctl", "get"], text=True).strip() != "performance":
             raise RuntimeError("OS not in performance mode")
 
     def sample(self):
@@ -64,20 +73,22 @@ class Guard:
                     cpu[str(child.pid)] = self.cpu.setdefault(child.pid, child).cpu_percent()
                 except psutil.NoSuchProcess:
                     continue
+        throttle_flags = [name for bit, name in THROTTLE_BITS.items() if reasons & bit]
         sample = dict(t=clock(), epoch=time.time(), temp_c=nv.nvmlDeviceGetTemperature(h, 0),
                       used_mib=nv.nvmlDeviceGetMemoryInfo(h).used/2**20,
                       sm_mhz=nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_SM),
                       mem_mhz=nv.nvmlDeviceGetClockInfo(h, nv.NVML_CLOCK_MEM),
                       gpu_pct=loads.gpu, mem_pct=loads.memory, reasons=reasons,
+                      throttle_flags=throttle_flags,
                       watts=nv.nvmlDeviceGetPowerUsage(h)/1000, ac=ac, profile=profile,
                       display=display, foreign=foreign, cpu_pct=cpu)
         self.last = sample
         if ac != "1" or profile != "performance":
-            raise RuntimeError("power condition changed")
+            raise RuntimeError(f"power condition changed (ac={ac}, profile={profile})")
         if foreign or sum(p["mib"] for p in display.values()) > 50:
-            raise RuntimeError("competing GPU user or active display")
+            raise RuntimeError(f"competing GPU user or active display (foreign={foreign})")
         if reasons & 0xec:
-            raise RuntimeError(f"GPU throttle event {reasons:#x}")
+            raise RuntimeError(f"GPU throttle event {reasons:#x} ({','.join(throttle_flags)})")
         if clock() >= self.deadline - 25:
             raise TimeoutError("campaign deadline")
         return sample

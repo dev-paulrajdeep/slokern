@@ -21,11 +21,14 @@ class EvaluatedCandidate:
 
 def rank_candidates(
     evaluated_candidates: List[EvaluatedCandidate],
-    objective: RankingObjective
+    objective: RankingObjective,
+    *,
+    leading_tie_threshold: float = 0.0,
 ) -> List[EvaluatedCandidate]:
     """
     Filters feasible candidates and ranks them according to the given objective.
-    Tie-breaking: if metric values are equal, sort by candidate_id to be deterministic.
+    Ties use candidate ID. TTFT can group the leading candidates within a
+    declared threshold in milliseconds.
     """
     feasible_candidates = []
     for candidate in evaluated_candidates:
@@ -51,7 +54,8 @@ def rank_candidates(
     minimize = objective in [
         RankingObjective.MONETARY_COST_PER_TOKEN,
         RankingObjective.MONETARY_COST_PER_1K_REQUESTS,
-        RankingObjective.GPU_SECONDS_PER_REQUEST
+        RankingObjective.GPU_SECONDS_PER_REQUEST,
+        RankingObjective.MIN_P95_TTFT,
     ]
 
     feasible_candidates.sort(
@@ -61,4 +65,18 @@ def rank_candidates(
         )
     )
 
+    if leading_tie_threshold:
+        if (
+            objective != RankingObjective.MIN_P95_TTFT
+            or not math.isfinite(leading_tie_threshold)
+            or leading_tie_threshold < 0
+        ):
+            raise ValueError("A leading tie threshold requires MIN_P95_TTFT and a finite nonnegative value")
+        if feasible_candidates:
+            lowest = feasible_candidates[0].ranking_metric
+            assert lowest is not None
+            cutoff = lowest + leading_tie_threshold
+            tied = [candidate for candidate in feasible_candidates
+                    if candidate.ranking_metric is not None and candidate.ranking_metric <= cutoff]
+            feasible_candidates[:len(tied)] = sorted(tied, key=lambda candidate: candidate.candidate_id)
     return feasible_candidates

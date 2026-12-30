@@ -64,6 +64,7 @@ async def _async_dispatch_loop(
     prompts: Optional[List[str]],
     artificial_dispatch_delay_ms: float,
     is_cancelled: Optional[Callable[[], bool]] = None,
+    progress_callback: Optional[Callable[[int, int, Optional[float]], None]] = None,
 ) -> LoadGeneratorResult:
     """Core asynchronous dispatch and measurement loop."""
     prompt_list = prompts if prompts else [
@@ -213,6 +214,12 @@ async def _async_dispatch_loop(
                         )
 
             recorder.record(measurement)
+            if progress_callback is not None:
+                first_token_at = measurement.first_token_at
+                ttft_ms = None if first_token_at is None else round(
+                    (first_token_at - measurement.sent_at) * 1000.0, 2
+                )
+                progress_callback(recorder.total_count, len(slots), ttft_ms)
 
     # Open-loop dispatch schedule
     tasks: List[asyncio.Task] = []
@@ -657,6 +664,7 @@ class LoadGeneratorRunner:
                 prompts=prompt_list,
                 artificial_dispatch_delay_ms=artificial_dispatch_delay_ms,
                 is_cancelled=lambda: self._cancel_requested,
+                progress_callback=progress_callback,
             )
 
             if loop is not None and loop.is_running():

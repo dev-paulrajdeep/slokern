@@ -182,6 +182,10 @@ def test_extract_ranking_metric():
 
     # None metric set
     assert extract_ranking_metric(None, RankingObjective.MAX_THROUGHPUT_UNDER_SLO) is None
+    assert extract_ranking_metric(ms, RankingObjective.MIN_P95_TTFT) == ms.ttft_ms.p95
+    assert extract_ranking_metric(
+        ms.model_copy(update={"ttft_ms": None}), RankingObjective.MIN_P95_TTFT
+    ) is None
 
 
 def test_grid_search_full_2x2_execution(
@@ -415,7 +419,10 @@ def test_validate_search_capabilities_passes_for_supported_ollama_params():
     validate_search_capabilities(adapter, ["num_batch", "num_ctx"])
 
 
-def test_grid_search_controller_executes_dynamic_ollama_grid(tmp_path: Path):
+@pytest.mark.parametrize("objective", [
+    RankingObjective.MAX_THROUGHPUT_UNDER_SLO, RankingObjective.MIN_P95_TTFT
+])
+def test_grid_search_controller_executes_dynamic_ollama_grid(tmp_path: Path, objective):
     """GridSearchController runs successfully with Ollama when valid search space is provided."""
     from slokern.contracts.enums import ArrivalMode
     from slokern.contracts.spec import (
@@ -452,10 +459,13 @@ def test_grid_search_controller_executes_dynamic_ollama_grid(tmp_path: Path):
         artifacts_root=tmp_path,
     )
 
-    outcome = controller.run(spec, ranking_objective=RankingObjective.MAX_THROUGHPUT_UNDER_SLO)
+    outcome = controller.run(spec, ranking_objective=objective)
     assert len(outcome.run_results) == 5  # 1 baseline + 4 candidates
     assert outcome.search_result.selected_candidate_id is not None
     assert outcome.search_result.stopping_reason == "space_exhausted"
+    assert outcome.search_result.ranking_objective == objective
+    if objective == RankingObjective.MIN_P95_TTFT:
+        assert "lowest p95 TTFT" in outcome.search_result.selection_rationale
 
     # Verify that requested candidate settings contain num_batch and num_ctx
     cand_settings = [r.applied_config.requested_settings for r in outcome.run_results[1:]]
@@ -500,3 +510,22 @@ def test_grid_search_controller_persists_spec_in_execute(
     assert loaded_spec.experiment_id == "exp-exec-spec-persist"
 
 
+
+
+def test_min_p95_ttft_filters_and_breaks_leading_ties():
+    from slokern.core.search.rank import EvaluatedCandidate, rank_candidates
+
+    metric = _create_test_metric_set("demo")
+    values = [
+        ("b", FeasibilityVerdict.FEASIBLE, 76.0),
+        ("a", FeasibilityVerdict.FEASIBLE, 77.0),
+        ("c", FeasibilityVerdict.FEASIBLE, 78.0),
+        ("faster-but-infeasible", FeasibilityVerdict.INFEASIBLE, 2.0),
+        ("missing", FeasibilityVerdict.FEASIBLE, None),
+        ("non-finite", FeasibilityVerdict.FEASIBLE, float("nan")),
+    ]
+    candidates = [EvaluatedCandidate(key, verdict, value, metric) for key, verdict, value in values]
+    objective = RankingObjective.MIN_P95_TTFT
+    assert [row.candidate_id for row in rank_candidates(candidates, objective)] == ["b", "a", "c"]
+    tied = rank_candidates(candidates, objective, leading_tie_threshold=1.73)
+    assert [row.candidate_id for row in tied] == ["a", "b", "c"]

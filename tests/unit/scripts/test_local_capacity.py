@@ -3,6 +3,11 @@ import sys
 from pathlib import Path
 import unittest
 
+import pytest
+
+pytest.importorskip("aiohttp")
+pytest.importorskip("transformers")
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from local_capacity import quantify
 

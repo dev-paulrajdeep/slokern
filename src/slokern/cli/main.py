@@ -172,7 +172,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     opt_parser.add_argument(
         "--objective",
-        help="Ranking objective (e.g. min_p95_ttft, max_throughput_under_slo, min_cost_under_slo).",
+        help="Ranking objective (min_p95_ttft or max_throughput_under_slo).",
     )
     opt_parser.add_argument(
         "--output-dir",

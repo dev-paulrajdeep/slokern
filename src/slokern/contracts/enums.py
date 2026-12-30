@@ -58,6 +58,7 @@ class RankingObjective(str, Enum):
     MONETARY_COST_PER_1K_REQUESTS = "monetary_cost_per_1k_requests"
     GPU_SECONDS_PER_REQUEST = "gpu_seconds_per_request"
     MAX_THROUGHPUT_UNDER_SLO = "max_throughput_under_slo"
+    MIN_P95_TTFT = "min_p95_ttft"
 
 
 class ParameterStatus(str, Enum):

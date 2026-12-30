@@ -1,4 +1,6 @@
 # SLOKern Engineering Roadmap & Practical Execution Guide
+**TASK-06/07/21 · perf/max-goodput (COMPLETE · MEASURED)** — `3×200 s` alternating confirmations passed (`f258dcd`, 9,780 reqs): **2.7875× goodput** (`4.2886 → 11.9544 req/s`, `765.08` out tok/s, `6,885.72` total tok/s, `−54.65%` ITL p99, `−52.96%` ITL max, `2.7047×` out tok/J under ~100 W `SW_POWER_CAP`, `+0.48%` peak VRAM, `0` errors/preemptions). Report, CSVs, and 4 SVGs published in `docs/results/report.md`. Track B (FP8/quantization) remains a separate future experiment.
+
 
 **Local goodput review · 2026-12-28 UTC** — [Audit and decision order](docs/audit/overhaul-plan.md)
 

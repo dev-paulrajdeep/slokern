@@ -1,5 +1,8 @@
 # SLOKern Engineering Roadmap & Practical Execution Guide
 
+**Local scheduler study (2026-12-29 host time)** — TASK-06, TASK-07, TASK-14 and TASK-21 have additional LIVE evidence in the [serving study](reports/local-capacity/README.md). The 3,536.5-second campaign recorded 40 trials and 7,415 attempts. Default scheduler verification passed all three profiles. Medium tuning missed TTFT, short timing was inconclusive and long had no eligible candidate. Drain isolation and JSON recovery were exercised after two interruptions. Three focused tests passed. The shorter client timing diagnostic passed with cyclic GC disabled. Repeat under matched timing controls before any gain claim. BLK-17 remains open outside this local scheduler readback. No task promotion or change to the frozen Phase 3 policy.
+
+
 > **Product:** SLOKern — *Optimize inference. Verify performance.*  
 > **Document Type:** Canonical Engineering Delivery Roadmap & Practical Operating Guide  
 > **Authority:** Aligned with [README.md](README.md), [docs/implementation-status.md](docs/implementation-status.md), [docs/ownership.md](docs/ownership.md), and [AGENTS.md](AGENTS.md)  

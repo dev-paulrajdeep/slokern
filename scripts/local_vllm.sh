@@ -132,10 +132,13 @@ PY
     launch_args=(
       --revision "$revision" --tokenizer-revision "$revision"
       --served-model-name "$model_name" --host 127.0.0.1 --port "$port"
-      --dtype bfloat16 --enforce-eager --max-model-len 1024
+      --dtype bfloat16 --enforce-eager --max-model-len "${SLOKERN_BENCH_CONTEXT:-1024}"
       --gpu-memory-utilization 0.80 --max-num-seqs "$max_seqs"
       --max-num-batched-tokens "$max_batched" --disable-prefix-caching
     )
+    if [[ "${SLOKERN_SCHEDULER_DEFAULTS:-0}" == 1 ]]; then
+      launch_args=("${launch_args[@]:0:${#launch_args[@]}-5}" --disable-prefix-caching)
+    fi
     for arg in "${launch_args[@]}"; do
       if [[ "$arg" == --* ]]; then
         if ! grep -Fq -- "$arg" "$run_dir/serve-help.txt"; then

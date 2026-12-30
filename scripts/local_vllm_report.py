@@ -97,7 +97,7 @@ def proposal(baselines, rate):
     }
 
 
-def report(root, output):
+def report(root, output, *, phase3=False):
     sweep = json.loads((root / "sweep.json").read_text())
     fp = json.loads((root / "fingerprint.json").read_text())
     knee = sweep["confirmed_knee_rps"]
@@ -165,7 +165,8 @@ def report(root, output):
         "Each p95 latency limit is the worst baseline p95 plus its max–min spread, rounded up to a "
         "whole millisecond. The error ceiling is 1% or the worst observed baseline rate, whichever is "
         "higher. Require at least 95% of the offered rate and 95% valid requests. The throughput floor "
-        "uses SLOKern's declared offer window; the achieved rates in the tables include drain. Approval is pending.",
+        "uses SLOKern's declared offer window; the achieved rates in the tables include drain.",
+        "The approved Phase 3 limits are listed below." if phase3 else "Approval is pending.",
         "",
         f"- p95 TTFT ≤ {stats['ttft_ms']['proposed_p95_limit_ms']} ms",
         f"- p95 end-to-end latency ≤ {stats['e2e_latency_ms']['proposed_p95_limit_ms']} ms",
@@ -207,11 +208,14 @@ def append_campaign(campaign, output):
         for rule in policy["constraints"]
     )
     rows = []
+    round_rows = {}
     for attempt in manifest["attempts"]:
         row = run_result(campaign / attempt["name"] / "measurement", rate)
         verdict = json.loads((campaign / attempt["name"] / "evaluation.json").read_text())["overall_verdict"]
         row["name"] = f"{attempt['name']} ({', '.join(map(str, attempt['limits']))}) {verdict}"
         rows.append(row)
+        if attempt["round"] is not None:
+            round_rows.setdefault(tuple(attempt["limits"]), []).append(row)
     lines = [
         "", "## Phase 3 results", "",
         f"The frozen SLO specifies {thresholds}, with at least {policy['min_sample_count']} "
@@ -230,13 +234,22 @@ def append_campaign(campaign, output):
     def span(values):
         return "–".join(number(value) for value in values) if values else "—"
 
+    def distribution(samples, metric):
+        values = [sample[metric] for sample in samples]
+        if not values or any(value is None for value in values):
+            return None, None
+        return statistics.median(values), [min(values), max(values)]
+
     for candidate in results["candidates"]:
+        samples = round_rows[tuple(candidate["limits"])]
+        ttft, ttft_range = distribution(samples, "ttft")
+        e2e, e2e_range = distribution(samples, "e2e")
         lines.append(
             f"| {' / '.join(map(str, candidate['limits']))} | {candidate['verdict']} | "
-            f"{number(candidate['median_p95_ttft_ms'])} | {span(candidate['range_p95_ttft_ms'])} | "
-            f"{number(candidate['median_p95_e2e_ms'])} | {span(candidate['range_p95_e2e_ms'])} | "
-            f"{', '.join(map(number, candidate['achieved_rps']))} | "
-            f"{', '.join(map(str, candidate['errors']))} |"
+            f"{number(ttft)} | {span(ttft_range)} | "
+            f"{number(e2e)} | {span(e2e_range)} | "
+            f"{', '.join(number(sample['achieved']) for sample in samples)} | "
+            f"{', '.join(str(sample['errors']) for sample in samples)} |"
         )
     lines.extend([
         "", f"The baseline restart spread was {results['baseline_restart_spread_ms']:.2f} ms. "
@@ -254,6 +267,6 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--phase3", type=Path, help="Append a completed Phase 3 campaign")
     args = parser.parse_args()
-    report(args.run_directory, args.output)
+    report(args.run_directory, args.output, phase3=args.phase3 is not None)
     if args.phase3:
         append_campaign(args.phase3, args.output)

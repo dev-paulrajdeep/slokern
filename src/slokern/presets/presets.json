@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0.0",
+  "pinned_vllm_version": "0.35.0",
+  "default_preset": "rtx5060-qwen3-1.7b-512-64",
+  "presets": {
+    "baseline": {
+      "name": "baseline",
+      "aliases": ["base"],
+      "description": "Unoptimized eager baseline for Qwen3-1.7B BF16 (4 seqs, 1024 batched tokens, FA2 default).",
+      "model": "Qwen/Qwen3-1.7B",
+      "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "served_model_name": "slokern-qwen3-1.7b",
+      "dtype": "bfloat16",
+      "max_model_len": 1024,
+      "gpu_memory_utilization": 0.8,
+      "max_num_seqs": 4,
+      "max_num_batched_tokens": 1024,
+      "enforce_eager": true,
+      "disable_prefix_caching": true,
+      "attention_backend": null,
+      "long_prefill_token_threshold": null,
+      "async_scheduling": null,
+      "validated_on": {
+        "gpu_substring": "RTX 5060 Laptop",
+        "vram_mib": 8151,
+        "driver": "620.85.02",
+        "vllm_version": "0.35.0",
+        "python_version": "3.12.12",
+        "torch_version": "2.14.0+cu132",
+        "model": "Qwen/Qwen3-1.7B",
+        "prompt_tokens": 512,
+        "output_tokens": 64
+      },
+      "default_slo": {
+        "ttft_p95_ms": 120.0,
+        "e2e_p95_ms": 1500.0,
+        "error_fraction": 0.01,
+        "sweep_delivery_fraction": 0.95
+      }
+    },
+    "rtx5060-qwen3-1.7b-512-64": {
+      "name": "rtx5060-qwen3-1.7b-512-64",
+      "aliases": ["tuned", "best"],
+      "description": "Measured best profile for RTX 5060 Laptop 8 GB, Qwen3-1.7B BF16, 512 in / 64 out (2.79x SLO-passing goodput in 3x200 s confirmations).",
+      "model": "Qwen/Qwen3-1.7B",
+      "model_revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "served_model_name": "slokern-qwen3-1.7b",
+      "dtype": "bfloat16",
+      "max_model_len": 1024,
+      "gpu_memory_utilization": 0.8,
+      "max_num_seqs": 32,
+      "max_num_batched_tokens": 1024,
+      "enforce_eager": false,
+      "disable_prefix_caching": true,
+      "attention_backend": "TRITON_ATTN",
+      "long_prefill_token_threshold": 172,
+      "async_scheduling": true,
+      "validated_on": {
+        "gpu_substring": "RTX 5060 Laptop",
+        "vram_mib": 8151,
+        "driver": "620.85.02",
+        "vllm_version": "0.35.0",
+        "python_version": "3.12.12",
+        "torch_version": "2.14.0+cu132",
+        "model": "Qwen/Qwen3-1.7B",
+        "prompt_tokens": 512,
+        "output_tokens": 64
+      },
+      "default_slo": {
+        "ttft_p95_ms": 120.0,
+        "e2e_p95_ms": 1500.0,
+        "error_fraction": 0.01,
+        "sweep_delivery_fraction": 0.95
+      }
+    }
+  }
+}

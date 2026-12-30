@@ -195,8 +195,8 @@ def test_validate_process_identity_accepts_slokern_processes(tmp_path):
     mgr = ServiceLifecycleManager(tmp_path)
 
     # Legitimate Python backend
-    assert mgr.validate_process_identity(1001, "python.exe", "python -m slokern serve --port 8001") is True
-    assert mgr.validate_process_identity(1002, "python3", "slokern serve --host 127.0.0.1") is True
+    assert mgr.validate_process_identity(1001, "python.exe", "python -m slokern api --port 8001") is True
+    assert mgr.validate_process_identity(1002, "python3", "slokern api --host 127.0.0.1") is True
 
     # Legitimate Node / Vite frontend
     assert mgr.validate_process_identity(2001, "node.exe", "node vite --host 0.0.0.0") is True
@@ -246,7 +246,7 @@ def test_stop_service_terminates_verified_process(tmp_path):
     mgr = ServiceLifecycleManager(tmp_path)
     mgr.record_pid("backend", 4500)
 
-    mock_getter = MagicMock(return_value=("python.exe", "python -m slokern serve --port 8001"))
+    mock_getter = MagicMock(return_value=("python.exe", "python -m slokern api --port 8001"))
     mock_killer = MagicMock()
 
     ok, msg = mgr.stop_service("backend", mock_getter, mock_killer)

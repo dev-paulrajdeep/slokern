@@ -10,6 +10,23 @@
 
 **Product Principle:** *Do not guess the optimal configuration. Find it experimentally, then verify it.*
 
+## Linux Release v0.1.0 Quickstart
+
+Install SLOKern (`slokern` CLI + offline read-only local web dashboard):
+
+```bash
+pip install dist/slokern-0.1.0-py3-none-any.whl          # CLI, report, dashboard
+pip install "dist/slokern-0.1.0-py3-none-any.whl[serve]" # + pinned vLLM 0.35.0 serving
+
+slokern doctor --json
+slokern serve --preset rtx5060-qwen3-1.7b-512-64 --port 8000
+slokern bench --url http://127.0.0.1:8000 --rate 4.3 --duration 40
+slokern report runs/base --compare runs/tuned
+slokern dashboard --runs-dir runs --port 8080            # or --demo
+```
+
+> **Note:** In v0.1.0, `slokern serve` launches vLLM and the legacy control-plane HTTP API moved to **`slokern api`**. See [docs/quickstart.md](docs/quickstart.md) and [CHANGELOG.md](CHANGELOG.md) for tested versions, preset warnings, uninstall steps, and dependency licenses.
+
 ---
 
 ## Contents

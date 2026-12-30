@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SLOKern — Local Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">SLOKern</span>
+      <span class="brand-meta" id="app-version">v0.1.0</span>
+    </div>
+    <div class="topbar-status">
+      <span class="pill" id="readonly-pill">READ-ONLY · 127.0.0.1</span>
+      <span class="pill" id="provenance-pill">LOADING</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Dashboard views">
+    <button class="tab active" role="tab" aria-selected="true" data-view="live">Live Run</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="history">Run History</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="compare">Baseline vs Tuned</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="curve">Latency vs Rate</button>
+    <button class="tab" role="tab" aria-selected="false" data-view="telemetry">GPU Telemetry</button>
+  </nav>
+
+  <main class="container">
+    <div id="notice-banner" class="notice" hidden></div>
+    <section id="view-live" class="view active" role="tabpanel" aria-label="Live Run"></section>
+    <section id="view-history" class="view" role="tabpanel" aria-label="Run History"></section>
+    <section id="view-compare" class="view" role="tabpanel" aria-label="Baseline vs Tuned"></section>
+    <section id="view-curve" class="view" role="tabpanel" aria-label="Latency vs Rate"></section>
+    <section id="view-telemetry" class="view" role="tabpanel" aria-label="GPU Telemetry"></section>
+  </main>
+
+  <footer class="footer">
+    SLOKern v0.1.0 · Offline read-only local dashboard · Independent open-source project (not affiliated with or endorsed by NVIDIA).
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

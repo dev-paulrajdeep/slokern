@@ -15,6 +15,17 @@ license = { text = "Apache-2.0" }
 authors = [
     { name = "Rajdeep Paul" },
 ]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: System :: Benchmark",
+]
 dependencies = [
     "pydantic>=2,<3",
 ]
@@ -23,6 +34,17 @@ dependencies = [
 slokern = "slokern.cli.main:main"
 
 [project.optional-dependencies]
+bench = [
+    "aiohttp>=3.10,<4",
+    "nvidia-ml-py>=12",
+    "psutil>=5.9",
+]
+serve = [
+    "vllm==0.35.0",
+    "aiohttp>=3.10,<4",
+    "nvidia-ml-py>=12",
+    "psutil>=5.9",
+]
 test = [
     "pytest>=7.0.0",
 ]
@@ -32,8 +54,21 @@ dev = [
     "mypy>=1.6.0",
 ]
 
+[tool.setuptools]
+include-package-data = false
+
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+slokern = [
+    "py.typed",
+    "presets/*.json",
+    "dashboard/static/*.html",
+    "dashboard/static/*.css",
+    "dashboard/static/*.js",
+    "dashboard/fixtures/*.json",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

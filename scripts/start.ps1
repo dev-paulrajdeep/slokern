@@ -3,7 +3,7 @@
     Starts SLOKern application services (API Control Plane and Vite Dashboard) in the background.
 .DESCRIPTION
     1. Checks port availability for backend (8001) and frontend (5173).
-    2. Starts backend (slokern serve) and frontend (Vite) as tracked background processes.
+    2. Starts backend (slokern api) and frontend (Vite) as tracked background processes.
     3. Saves process IDs to .slokern/pids/backend.pid and .slokern/pids/frontend.pid.
     4. Redirects stdout and stderr to logs/backend.log and logs/frontend.log.
     5. Probes health endpoints to verify readiness before returning.

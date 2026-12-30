@@ -105,7 +105,24 @@ def apply_overrides(cmd, extra_args):
                 cmd.extend([key, value])
             if key == "--max-num-queued-reqs":
                 expected["max_num_queued_reqs"] = int(value)
+            elif key == "--long-prefill-token-threshold":
+                expected["long_prefill_token_threshold"] = int(value)
+            elif key == "--attention-backend":
+                expected["attention_backend"] = value
     return cmd, expected
+
+
+def _readback_matches(key: str, got, want) -> bool:
+    if key == "attention_backend" and isinstance(want, str):
+        want_tokens = {
+            "TRITON_ATTN": "TritonAttentionBackend",
+            "FLEX_ATTENTION": "FlexAttentionBackend",
+            "FLASH_ATTN": "FlashAttentionBackend",
+            "FLASHINFER": "FlashInferBackend",
+        }
+        expected_cls = want_tokens.get(want.upper(), want)
+        return isinstance(got, str) and (got == want or expected_cls in got)
+    return got == want
 
 
 async def thermal_gate(
@@ -121,6 +138,7 @@ async def thermal_gate(
     settle_s: float = 1.0,
     min_warm_c: float = 45.0,
     max_idle_gpu_pct: int = 15,
+    max_idle_watts: float = 25.0,
     sleep_fn=asyncio.sleep,
     warm_fn=window,
 ):
@@ -131,7 +149,7 @@ async def thermal_gate(
     for _attempt in range(max_attempts):
         # Always read a fresh NVML snapshot; never decide from stale monitor state.
         snap = guard.sample()
-        if snap["gpu_pct"] > max_idle_gpu_pct:
+        if snap["gpu_pct"] > max_idle_gpu_pct or snap["watts"] > max_idle_watts:
             await sleep_fn(settle_s)
             continue
         if snap["temp_c"] > max_temp:
@@ -142,15 +160,16 @@ async def thermal_gate(
             prewarms += 1
             await sleep_fn(settle_s)
             continue
+        below_min_warm = snap["temp_c"] < min_warm_c
         save(out/(name+"-before.json"), snap)
         print(
             f"thermal gate {name}: before temp={snap['temp_c']}C "
             f"watts={snap['watts']:.1f}W sm={snap['sm_mhz']}MHz gpu={snap['gpu_pct']}% "
-            f"(band<={max_temp:.2f}C, prewarms={prewarms})",
+            f"(band<={max_temp:.2f}C, prewarms={prewarms}, below_min_warm={below_min_warm})",
             flush=True,
         )
         return snap
-    last = f"temp={snap['temp_c']}C, gpu={snap['gpu_pct']}%" if snap else "no sample"
+    last = f"temp={snap['temp_c']}C, watts={snap['watts']:.1f}W, gpu={snap['gpu_pct']}%" if snap else "no sample"
     raise RuntimeError(f"thermal gate timeout ({last}, max={max_temp:.2f}C)")
 
 
@@ -209,7 +228,7 @@ async def run(session, guard, prompts, out, deadline, mode, extra_args, bounded)
         if cfg[key] != float(cmd[cmd.index("--"+key.replace("_","-"))+1]):
             raise ValueError(f"readback mismatch {key}: {cfg[key]}")
     for key, want in expected.items():
-        if cfg.get(key) != want:
+        if not _readback_matches(key, cfg.get(key), want):
             raise ValueError(f"readback mismatch {key}: got {cfg.get(key)!r}, want {want!r}")
     if "bfloat16" not in str(cfg["dtype"]):
         raise ValueError(f"model dtype mismatch: {cfg['dtype']}")
@@ -272,10 +291,6 @@ async def main(guard, prompts, out, deadline, mode, extra_args, bounded):
 def cli(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
     root = Path(os.environ.get("SLOKERN_CAMPAIGN_ROOT", "../goodput-v3"))
-    root.mkdir(exist_ok=True)
-    origin = root/"origin"
-    if not origin.exists():
-        origin.write_text(str(time.time()))
     out = root/args[0]
     mode = args[1]
     extra_args = [a for a in args[2:] if a.startswith("--")]
@@ -289,6 +304,10 @@ def cli(argv=None):
     )
     if remaining_s <= 45:
         raise TimeoutError(f"global budget exhausted (prior_active_s={prior_s:.1f}, cap_s={p['budget_s']})")
+    root.mkdir(exist_ok=True)
+    origin = root/"origin"
+    if not origin.exists():
+        origin.write_text(str(time.time()))
     deadline = clock() + remaining_s
     fixture = Path("../local-vllm/phase3/scored/prompts-seed-42.json")
     if hashlib.sha256(fixture.read_bytes()).hexdigest() != p["prompt_sha256"]:

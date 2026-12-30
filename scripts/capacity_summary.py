@@ -14,7 +14,7 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def _enrich_metrics(summary, rows, active, policy):
+def _enrich_metrics(summary, rows, active):
     ok_rows = [r for r in rows if not r["error"] and r["status"] == 200]
     duration = summary["seconds"]
     good = len(ok_rows)
@@ -63,7 +63,10 @@ def _enrich_metrics(summary, rows, active, policy):
     for s in active:
         for pid, pct in (s.get("cpu_pct") or {}).items():
             cpu_by_pid[str(pid)].append(float(pct))
-    enginecore_cpu_avg = max((mean(vals) for vals in cpu_by_pid.values()), default=None)
+    min_presence = max(1, len(active) // 2)
+    persistent = [vals for vals in cpu_by_pid.values() if len(vals) >= min_presence]
+    candidates = persistent if persistent else list(cpu_by_pid.values())
+    enginecore_cpu_avg = max((mean(vals) for vals in candidates), default=None)
 
     summary.update(
         input_tok_s=input_tok_s,
@@ -117,7 +120,7 @@ def summarize(root):
                         "num_requests_waiting","kv_cache_usage_perc","num_preemptions_total"):
                 values = [s[key] for s in active if key in s]
                 summary[key] = calculate_percentiles(values).p95
-            _enrich_metrics(summary, rows, active, settings["policy"])
+            _enrich_metrics(summary, rows, active)
             yield summary
 
 

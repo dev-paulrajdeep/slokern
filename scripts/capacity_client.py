@@ -65,7 +65,7 @@ async def window(session, prompts, path, count, rate, *, sweep=True, warm=False,
         async def one(i, due):
             row = await request(session, prompts[i % len(prompts)], i, due)
             row["run_id"] = path.parent.name + "-" + path.name
-            trace.write(json.dumps(row, separators=(",", ":")) + "\n")
+            trace.write(json.dumps(row, separators=(",", ":"), allow_nan=False) + "\n")
             trace.flush()
         try:
             for i in range(count):

@@ -328,3 +328,131 @@ def test_capacity_summary_enriches_metrics_and_respects_grouped(tmp_path):
     assert sg["itl_p50_ms"] is None
     assert sg["itl_p99_ms"] is None
     assert sg["itl_max_ms"] is None
+
+
+def test_cli_checks_budget_before_creating_campaign_root(tmp_path, monkeypatch):
+    exhausted = tmp_path / "goodput-old"
+    arm = exhausted / "arm0"
+    arm.mkdir(parents=True)
+    (exhausted / "origin").write_text("1")
+    (arm / "pre.json").write_text(json.dumps({"epoch": 0.0}))
+    (arm / "post.json").write_text(json.dumps({"epoch": float(POLICY["budget_s"])}))
+
+    new_root = tmp_path / "goodput-new"
+    monkeypatch.setenv("SLOKERN_CAMPAIGN_ROOT", str(new_root))
+    monkeypatch.setattr(capacity_run, "p", POLICY)
+    with pytest.raises(TimeoutError, match="global budget exhausted"):
+        capacity_run.cli(["arm1", "4.3/40"])
+    assert not new_root.exists()
+
+
+def test_apply_overrides_and_readback_matches_attention_and_lptt():
+    cmd = ["vllm", "serve", "m", "--port", "8000", "--enforce-eager", "--disable-prefix-caching"]
+    new_cmd, expected = capacity_run.apply_overrides(
+        cmd,
+        [
+            "--max-num-seqs=32",
+            "--no-enforce-eager",
+            "--attention-backend=TRITON_ATTN",
+            "--long-prefill-token-threshold=172",
+        ],
+    )
+    assert "--no-enforce-eager" in new_cmd
+    assert expected["enforce_eager"] is False
+    assert expected["long_prefill_token_threshold"] == 172
+    assert expected["attention_backend"] == "TRITON_ATTN"
+    assert capacity_run._readback_matches(
+        "attention_backend",
+        "vllm.v1.attention.backends.triton_attn.TritonAttentionBackend",
+        "TRITON_ATTN",
+    )
+    assert not capacity_run._readback_matches(
+        "attention_backend",
+        "vllm.v1.attention.backends.flex_attention.FlexAttentionBackend",
+        "TRITON_ATTN",
+    )
+    assert capacity_run._readback_matches("long_prefill_token_threshold", 172, 172)
+    assert not capacity_run._readback_matches("long_prefill_token_threshold", 0, 172)
+
+
+def test_thermal_gate_waits_for_decaying_watts_and_logs_below_min_warm(tmp_path, capsys):
+    samples = [
+        {"temp_c": 53, "watts": 63.4, "sm_mhz": 2302, "gpu_pct": 0},
+        {"temp_c": 51, "watts": 10.2, "sm_mhz": 1425, "gpu_pct": 0},
+    ]
+
+    class DecayGuard:
+        def __init__(self):
+            self.idx = 0
+
+        def sample(self):
+            s = samples[self.idx]
+            self.idx += 1
+            return dict(s)
+
+    sleeps = []
+
+    async def fake_sleep(s):
+        sleeps.append(s)
+
+    async def fake_warm(*_args, **_kwargs):
+        pass
+
+    out = tmp_path / "arm"
+    out.mkdir()
+    snap = asyncio.run(
+        capacity_run.thermal_gate(
+            None, DecayGuard(), ["p"] * 16, out, "trial0", POLICY,
+            sleep_fn=fake_sleep, warm_fn=fake_warm,
+        )
+    )
+    assert sleeps == [1.0]
+    assert snap["watts"] == 10.2
+
+    class ColdGuard:
+        def sample(self):
+            return {"temp_c": 42, "watts": 8.9, "sm_mhz": 1417, "gpu_pct": 0}
+
+    asyncio.run(
+        capacity_run.thermal_gate(
+            None, ColdGuard(), ["p"] * 16, out, "trial1", POLICY,
+            max_prewarms=1, sleep_fn=fake_sleep, warm_fn=fake_warm,
+        )
+    )
+    assert "below_min_warm=True" in capsys.readouterr().out
+
+
+def test_window_rejects_nan_json(tmp_path, monkeypatch):
+    async def nan_request(_session, _prompt, index, due):
+        row = _fake_row(index, due)
+        row["end"] = float("nan")
+        return row
+
+    monkeypatch.setattr(capacity_client, "request", nan_request)
+    out = tmp_path / "arm" / "nan"
+    out.parent.mkdir()
+    with pytest.raises(ValueError, match="Out of range float values"):
+        asyncio.run(capacity_client.window(None, ["p"], out, 1, 100.0, sweep=True))
+
+
+def test_capacity_summary_ignores_transient_high_cpu_pid(tmp_path):
+    arm = tmp_path / "arm0"
+    trial = arm / "trial0"
+    trial.mkdir(parents=True)
+    start = 100.0
+    rows = [_fake_row(0, start, ttft_s=0.05, itl_s=0.01)]
+    m = score(rows, 1.0, 1, POLICY, sweep=False)
+    (arm / "launch.json").write_text(json.dumps({"commit": "abc123", "policy": POLICY}))
+    (arm / "trial0-before.json").write_text(json.dumps({"temp_c": 50}))
+    (trial / "schedule.json").write_text(json.dumps({"rate": 1.0, "count": 1, "start": start, "sweep": False, "warm": False}))
+    (trial / "requests.jsonl").write_text(json.dumps(rows[0]) + "\n")
+    (trial / "metrics.json").write_text(json.dumps(m))
+    host_samples = [
+        {"t": start + 0.1, "used_mib": 2048.0, "temp_c": 60, "sm_mhz": 2000, "gpu_pct": 80, "mem_pct": 70, "watts": 80.0, "cpu_pct": {"1": 10.0, "2": 99.0}},
+        {"t": start + 0.2, "used_mib": 2048.0, "temp_c": 60, "sm_mhz": 2000, "gpu_pct": 80, "mem_pct": 70, "watts": 80.0, "cpu_pct": {"1": 10.0, "2": 101.0}},
+        {"t": start + 0.3, "used_mib": 2048.0, "temp_c": 60, "sm_mhz": 2000, "gpu_pct": 80, "mem_pct": 70, "watts": 80.0, "cpu_pct": {"1": 10.0, "2": 100.0}},
+        {"t": start + 0.4, "used_mib": 2048.0, "temp_c": 60, "sm_mhz": 2000, "gpu_pct": 80, "mem_pct": 70, "watts": 80.0, "cpu_pct": {"1": 10.0, "2": 100.0, "999": 250.0}},
+    ]
+    (arm / "host.jsonl").write_text("\n".join(json.dumps(s) for s in host_samples) + "\n")
+    s = list(capacity_summary.summarize(tmp_path))[0]
+    assert s["enginecore_cpu_avg"] == pytest.approx(100.0)

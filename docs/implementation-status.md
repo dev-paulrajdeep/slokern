@@ -1,7 +1,6 @@
 # SLOKern Implementation Status & MVP Scope Freeze
 **TASK-06/07/21 · perf/max-goodput (COMPLETE · MEASURED)** — Qwen3-1.7B BF16 on RTX 5060 Laptop verified via `3×200 s` alternating confirmations (`rep1..3_base` vs. `rep1_best_r2..rep3_best`): **2.7875× goodput** (`4.2886 → 11.9544 req/s`, `0` errors, `0` grouped, `0` preemptions, `gen1/gen2 GC=0`, `lag_max ≤ 2.54 ms`) with `TRITON_ATTN` + `--no-enforce-eager` + `--max-num-seqs 32` + `--long-prefill-token-threshold 172`. Reproducible CSVs, stdlib SVG generator (`scripts/generate_results_charts.py`), 4 charts, and full report committed in `docs/results/`. Harness guards tightened in `f258dcd`. No further GPU runs performed in Round 2 (suite spans `167.17 min` / `180 min` budget).
 
-
 **2026-12-28 UTC · Local goodput audit** — [Architecture](audit/architecture.md) and [risks](audit/findings.md).
 TASK-06 async backpressure (8c3e584) and the TASK-21 laptop experiment launcher
 (15b7461) are IMPLEMENTED with STATIC validation only. Only

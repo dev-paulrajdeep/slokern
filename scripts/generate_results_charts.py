@@ -312,53 +312,65 @@ def build_latency_vs_rate(v3: dict[str, dict[str, str]], cf: dict[str, dict[str,
             out_parts.append(f'<rect x="{cx+8:.1f}" y="{gy+4:.1f}" width="176" height="19" rx="4" fill="#1f0a12" stroke="{CORAL}" stroke-width="0.7" stroke-opacity="0.75"/>')
             out_parts.append(f'<text x="{cx+14:.1f}" y="{gy+16.5:.1f}" font-family="{FONT_MONO}" font-size="9.2" fill="#fda4af">{escape(text)}</text>')
 
-        # Key direct annotations (carefully placed with zero overlap)
+        # Key direct annotations (computed dynamically from CSVs; zero curve overlap)
         if not is_right:
+            b_ttft_mean = mean(float(r["ttft_p95_ms"]) for r in base_confirm)
+            o_ttft_vals = [float(r["ttft_p95_ms"]) for r in best_confirm]
+            m_ttft = float(cf["best_curve/trial1"]["ttft_p95_ms"])
+            c87_ttft = float(base_c87["ttft_p95_ms"])
             # TTFT panel labels
-            out_parts.append(f'<text x="{sx(4.30)-6:.1f}" y="{sy(82.3)+24:.1f}" text-anchor="middle" font-family="{FONT_MONO}" font-size="9.5" fill="{AMBER}">82.3 ms</text>')
-            out_parts.append(f'<text x="{sx(4.30)-6:.1f}" y="{sy(82.3)+36:.1f}" text-anchor="middle" font-family="{FONT_MONO}" font-size="8.6" fill="{DIM}">Base cliff</text>')
+            out_parts.append(f'<text x="{sx(4.30)-6:.1f}" y="{sy(b_ttft_mean)+24:.1f}" text-anchor="middle" font-family="{FONT_MONO}" font-size="9.5" fill="{AMBER}">{b_ttft_mean:.1f} ms</text>')
+            out_parts.append(f'<text x="{sx(4.30)-6:.1f}" y="{sy(b_ttft_mean)+36:.1f}" text-anchor="middle" font-family="{FONT_MONO}" font-size="8.6" fill="{DIM}">Base cliff</text>')
 
-            out_parts.append(f'<text x="{sx(4.35)+10:.1f}" y="{sy(153.1)+3.5:.1f}" font-family="{FONT_MONO}" font-size="9.0" fill="#fda4af">4.35: 153.1 ms (200 s)</text>')
+            out_parts.append(f'<text x="{sx(4.35)+10:.1f}" y="{sy(c87_ttft)+3.5:.1f}" font-family="{FONT_MONO}" font-size="9.0" fill="#fda4af">4.35: {c87_ttft:.1f} ms (200 s)</text>')
 
             # Matched load annotation
-            out_parts.append(f'<text x="{sx(5.3):.1f}" y="{sy(95.5):.1f}" font-family="{FONT_MONO}" font-size="8.9" fill="{MUTED}">4.30 best: 88.4 ms</text>')
+            out_parts.append(f'<text x="{sx(5.3):.1f}" y="{sy(95.5):.1f}" font-family="{FONT_MONO}" font-size="8.9" fill="{MUTED}">4.30 best: {m_ttft:.1f} ms</text>')
 
-            # Verified best @ 12.0
-            out_parts.append(f'<rect x="{sx(11.88)-162:.1f}" y="{sy(94.0)-10:.1f}" width="154" height="33" rx="4" fill="{BG}" fill-opacity="0.82" stroke="{CYAN}" stroke-opacity="0.28" stroke-width="0.8"/>')
-            out_parts.append(f'<text x="{sx(11.88)-16:.1f}" y="{sy(94.0)+3:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.3" font-weight="600" fill="{CYAN}">12.0: 101.3–112.0 ms</text>')
-            out_parts.append(f'<text x="{sx(11.88)-16:.1f}" y="{sy(94.0)+16:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="8.5" fill="{EMERALD}">3×200 s · margin ≥ 8.0 ms</text>')
+            # Verified best @ 12.0 — positioned cleanly below the cyan curve (y=70..83)
+            box_x, box_y = sx(11.78) - 166, sy(82.5)
+            out_parts.append(f'<rect x="{box_x:.1f}" y="{box_y:.1f}" width="160" height="33" rx="4" fill="{BG}" fill-opacity="0.90" stroke="{CYAN}" stroke-opacity="0.38" stroke-width="0.9"/>')
+            out_parts.append(f'<text x="{box_x + 150:.1f}" y="{box_y + 13:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.3" font-weight="600" fill="{CYAN}">12.0: {min(o_ttft_vals):.1f}–{max(o_ttft_vals):.1f} ms</text>')
+            out_parts.append(f'<text x="{box_x + 150:.1f}" y="{box_y + 26:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="8.5" fill="{EMERALD}">3×200 s · margin ≥ {120.0 - max(o_ttft_vals):.1f} ms</text>')
             # Boundary fail
             out_parts.append(f'<text x="{sx(12.35):.1f}" y="{sy(128.0):.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="8.6" fill="#fda4af">12.4 fail (E2E)</text>')
         else:
+            b_e2e_mean = mean(float(r["e2e_p95_ms"]) for r in base_confirm)
+            o_e2e_vals = [float(r["e2e_p95_ms"]) for r in best_confirm]
+            m_e2e = float(cf["best_curve/trial1"]["e2e_p95_ms"])
+            f_e2e = float(v3["best_boundary/trial3"]["e2e_p95_ms"])
+            goodput_x = mean(float(r["achieved_rps"]) for r in best_confirm) / mean(float(r["achieved_rps"]) for r in base_confirm)
             # E2E panel labels
-            out_parts.append(f'<text x="{sx(3.92):.1f}" y="{sy(998):.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.3" fill="{AMBER}">929 ms</text>')
+            out_parts.append(f'<text x="{sx(3.92):.1f}" y="{sy(998):.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.3" fill="{AMBER}">{b_e2e_mean:,.0f} ms</text>')
             out_parts.append(f'<text x="{sx(3.92):.1f}" y="{sy(998)+12:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="8.4" fill="{DIM}">200 s base</text>')
 
             # Matched load callout
-            out_parts.append(f'<line x1="{sx(4.30):.1f}" y1="{sy(856.7)+6:.1f}" x2="{sx(5.35):.1f}" y2="{sy(796):.1f}" stroke="{EMERALD}" stroke-width="1" stroke-dasharray="2,2"/>')
-            out_parts.append(f'<text x="{sx(5.42):.1f}" y="{sy(796)+3:.1f}" font-family="{FONT_MONO}" font-size="9.0" fill="{EMERALD}">4.30 best: 857 ms (−72.3 ms)</text>')
+            out_parts.append(f'<line x1="{sx(4.30):.1f}" y1="{sy(m_e2e)+6:.1f}" x2="{sx(5.35):.1f}" y2="{sy(796):.1f}" stroke="{EMERALD}" stroke-width="1" stroke-dasharray="2,2"/>')
+            out_parts.append(f'<text x="{sx(5.42):.1f}" y="{sy(796)+3:.1f}" font-family="{FONT_MONO}" font-size="9.0" fill="{EMERALD}">4.30 best: {m_e2e:,.0f} ms ({m_e2e - b_e2e_mean:+.1f} ms)</text>')
 
             # 12.0 confirmation
-            out_parts.append(f'<rect x="{sx(11.88)-162:.1f}" y="{sy(1438)-13:.1f}" width="154" height="33" rx="4" fill="{BG}" fill-opacity="0.82" stroke="{CYAN}" stroke-opacity="0.28" stroke-width="0.8"/>')
-            out_parts.append(f'<text x="{sx(11.88)-16:.1f}" y="{sy(1438):.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.3" font-weight="600" fill="{CYAN}">12.0: 1,404–1,435 ms</text>')
-            out_parts.append(f'<text x="{sx(11.88)-16:.1f}" y="{sy(1438)+13:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="8.5" fill="{EMERALD}">3×200 s · margin ≥ 64.5 ms</text>')
+            box_x, box_y = sx(11.82) - 166, sy(1438) - 13
+            out_parts.append(f'<rect x="{box_x:.1f}" y="{box_y:.1f}" width="160" height="33" rx="4" fill="{BG}" fill-opacity="0.90" stroke="{CYAN}" stroke-opacity="0.38" stroke-width="0.9"/>')
+            out_parts.append(f'<text x="{box_x + 150:.1f}" y="{box_y + 13:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.3" font-weight="600" fill="{CYAN}">12.0: {min(o_e2e_vals):,.0f}–{max(o_e2e_vals):,.0f} ms</text>')
+            out_parts.append(f'<text x="{box_x + 150:.1f}" y="{box_y + 26:.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="8.5" fill="{EMERALD}">3×200 s · margin ≥ {1500.0 - max(o_e2e_vals):.1f} ms</text>')
 
             # 12.4 fail callout
-            out_parts.append(f'<text x="{sx(12.55):.1f}" y="{sy(1560):.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.0" fill="#fda4af">12.4: 1,517 ms (E2E)</text>')
+            out_parts.append(f'<text x="{sx(12.55):.1f}" y="{sy(1560):.1f}" text-anchor="end" font-family="{FONT_MONO}" font-size="9.0" fill="#fda4af">12.4: {f_e2e:,.0f} ms (E2E)</text>')
 
-            # Gain arrow between 4.30 and 12.00
+            # Gain arrow between 4.30 and 12.00 — pill shifted left into open dark space
             ay = sy(1180)
+            pill_x = sx(5.25)
             out_parts.append(f'<line x1="{sx(4.35):.1f}" y1="{ay:.1f}" x2="{sx(11.92):.1f}" y2="{ay:.1f}" stroke="{VIOLET}" stroke-width="1.5" stroke-dasharray="4,3"/>')
             out_parts.append(f'<polygon points="{sx(11.95):.1f},{ay:.1f} {sx(11.7):.1f},{ay-4:.1f} {sx(11.7):.1f},{ay+4:.1f}" fill="{VIOLET}"/>')
-            out_parts.append(f'<rect x="{sx(6.6):.1f}" y="{ay-12:.1f}" width="142" height="22" rx="11" fill="#18122b" stroke="{VIOLET}" stroke-width="1"/>')
-            out_parts.append(f'<text x="{sx(6.6)+71:.1f}" y="{ay+3:.1f}" text-anchor="middle" font-family="{FONT_MONO}" font-size="10.5" font-weight="700" fill="{VIOLET}">2.79× GOODPUT</text>')
+            out_parts.append(f'<rect x="{pill_x:.1f}" y="{ay-12:.1f}" width="142" height="22" rx="11" fill="#18122b" stroke="{VIOLET}" stroke-width="1"/>')
+            out_parts.append(f'<text x="{pill_x+71:.1f}" y="{ay+3:.1f}" text-anchor="middle" font-family="{FONT_MONO}" font-size="10.5" font-weight="700" fill="{VIOLET}">{goodput_x:.2f}× GOODPUT</text>')
 
     draw_panel(
         36, 96, 594, 404,
         "p95 Time to First Token (TTFT)", "ttft_p95_ms",
         60, 175, [60, 80, 100, 120, 140, 160],
         120, "SLO ≤ 120 ms", "ms",
-        [(4.45, "4.4: 443 ms · 4.5: 1,230 ms")],
+        [(4.45, f"4.4: {float(v3['base03/s88']['ttft_p95_ms']):.0f} ms · 4.5: {float(v3['base03/s90']['ttft_p95_ms']):,.0f} ms")],
         False,
     )
     draw_panel(
@@ -366,7 +378,7 @@ def build_latency_vs_rate(v3: dict[str, dict[str, str]], cf: dict[str, dict[str,
         "p95 End-to-End Latency (E2E)", "e2e_p95_ms",
         700, 1620, [800, 1000, 1200, 1400, 1600],
         1500, "SLO ≤ 1500 ms", "ms",
-        [(4.50, "4.5: 2,061 ms (TTFT + E2E)")],
+        [(4.50, f"4.5: {float(v3['base03/s90']['e2e_p95_ms']):,.0f} ms (TTFT + E2E)")],
         True,
     )
 
@@ -440,14 +452,22 @@ def build_optimization_waterfall(v3: dict[str, dict[str, str]], cf: dict[str, di
         parts.append(f'<text x="{xx:.1f}" y="{py+ph-5}" text-anchor="middle" font-family="{FONT_MONO}" font-size="9.5" fill="{DIM}">{tick}</text>')
 
     # Verify exact max passing rates from CSV
+    base_rps = float(cf["rep1_base/trial0"]["offered_rps"])
+    best_rps = float(cf["rep1_best_r2/trial0"]["offered_rps"])
+    best_screen = float(v3["best_boundary/trial2"]["offered_rps"])
+    s_seqs8 = float(v3["opt_seqs8_hi/trial0"]["offered_rps"])
+    s_seqs16 = float(v3["opt_seqs16/trial1"]["offered_rps"])
+    s_noeager = float(v3["opt_seqs16_noeager/trial1"]["offered_rps"])
+    s_nochunk = float(v3["opt_triton_nochunk/trial0"]["offered_rps"])
+    s_l192 = float(v3["opt_triton_lptt192/trial1"]["offered_rps"])
     steps = [
-        ("Baseline (eager, seqs=4, FA2)", 4.30, "url(#amberBar)", AMBER, "200 s verified · rep1–3"),
-        ("+ max_num_seqs=8 (opt_seqs8_hi)", float(v3["opt_seqs8_hi/trial0"]["offered_rps"]), "url(#violetBar)", VIOLET, "+51% vs base · 40 s"),
-        ("+ max_num_seqs=16 (opt_seqs16)", float(v3["opt_seqs16/trial1"]["offered_rps"]), "url(#violetBar)", VIOLET, "+86% vs base · 40 s"),
-        ("+ --no-enforce-eager (opt_seqs16_noeager)", float(v3["opt_seqs16_noeager/trial1"]["offered_rps"]), "url(#violetBar)", VIOLET, "CUDA graphs · +109%"),
-        ("+ seqs=32, TRITON_ATTN nochunk", float(v3["opt_triton_nochunk/trial0"]["offered_rps"]), "url(#violetBar)", VIOLET, "+121% · ITL p99 58.8 ms"),
-        ("+ lptt=192 (opt_triton_lptt192)", float(v3["opt_triton_lptt192/trial1"]["offered_rps"]), "url(#cyanBar)", CYAN_SOFT, "+137% · near M≈192 cliff"),
-        ("+ lptt=172 (BEST · 200 s confirmed)", 12.00, "url(#cyanBar)", CYAN, "2.79× · 40 s screen 12.30"),
+        ("Baseline (eager, seqs=4, FA2)", base_rps, "url(#amberBar)", AMBER, "200 s verified · rep1–3"),
+        ("+ max_num_seqs=8 (opt_seqs8_hi)", s_seqs8, "url(#violetBar)", VIOLET, f"+{(s_seqs8/base_rps-1)*100:.0f}% vs base · 40 s"),
+        ("+ max_num_seqs=16 (opt_seqs16)", s_seqs16, "url(#violetBar)", VIOLET, f"+{(s_seqs16/base_rps-1)*100:.0f}% vs base · 40 s"),
+        ("+ --no-enforce-eager (opt_seqs16_noeager)", s_noeager, "url(#violetBar)", VIOLET, f"CUDA graphs · +{(s_noeager/base_rps-1)*100:.0f}%"),
+        ("+ seqs=32, TRITON_ATTN (nochunk)", s_nochunk, "url(#violetBar)", VIOLET, f"+{(s_nochunk/base_rps-1)*100:.0f}% · ITL p99 {float(v3['opt_triton_nochunk/trial0']['itl_p99_ms']):.1f} ms"),
+        ("→ chunked lptt=192 (replaces nochunk)", s_l192, "url(#cyanBar)", CYAN_SOFT, f"+{(s_l192/base_rps-1)*100:.0f}% · near M≈192 cliff"),
+        ("→ chunked lptt=172 (BEST · 200 s)", best_rps, "url(#cyanBar)", CYAN, f"{best_rps/base_rps:.2f}× · 40 s screen {best_screen:.2f}"),
     ]
 
     for i, (label, val, grad, col, note) in enumerate(steps):
@@ -479,13 +499,13 @@ def build_optimization_waterfall(v3: dict[str, dict[str, str]], cf: dict[str, di
         parts.append(f'<text x="{xx:.1f}" y="{ay+ah-5}" text-anchor="middle" font-family="{FONT_MONO}" font-size="9.5" fill="{DIM}">{tick}</text>')
 
     ablations = [
-        ("batch=2048 (opt_batch2048)", 9.00, 10.00, "neutral", "10.0: E2E 1,808 ms FAIL"),
-        ("qk_norm_rope fusion (opt_qknorm)", 9.00, 10.00, "neutral", "10.0: E2E 1,810 ms FAIL"),
-        ("B12X backend (opt_b12x · 2 chunks)", 0.0, 9.50, "fail", "9.5: E2E 1,580 ms FAIL"),
-        ("FLEX_ATTENTION (opt_flex)", 0.0, 9.50, "fail", "9.5: E2E 2,984 ms / TTFT 127"),
-        ("lptt=128 (opt_triton_lptt128 · 4 ch)", 9.50, 10.00, "amber", "10.0: TTFT 131.3 ms FAIL"),
-        ("cg512 (opt_best_cg512 · cold comp.)", 12.00, 12.50, "neutral", "12.5: E2E 1,525 ms FAIL"),
-        ("--no-async-scheduling (vs Best 12.0)", 0.0, 12.00, "fail", "12.0: E2E 1,643 ms FAIL"),
+        ("batch=2048 (opt_batch2048)", float(v3["opt_batch2048/trial0"]["offered_rps"]), float(v3["opt_batch2048/trial1"]["offered_rps"]), "neutral", f"10.0: E2E {float(v3['opt_batch2048/trial1']['e2e_p95_ms']):,.0f} ms FAIL"),
+        ("qk_norm_rope fusion (opt_qknorm)", float(v3["opt_qknorm/trial0"]["offered_rps"]), float(v3["opt_qknorm/trial1"]["offered_rps"]), "neutral", f"10.0: E2E {float(v3['opt_qknorm/trial1']['e2e_p95_ms']):,.0f} ms FAIL"),
+        ("B12X backend (opt_b12x · 2 chunks)", 0.0, float(v3["opt_b12x/trial0"]["offered_rps"]), "fail", f"9.5: E2E {float(v3['opt_b12x/trial0']['e2e_p95_ms']):,.0f} ms FAIL"),
+        ("FLEX_ATTENTION (opt_flex)", 0.0, float(v3["opt_flex/trial0"]["offered_rps"]), "fail", f"9.5: E2E {float(v3['opt_flex/trial0']['e2e_p95_ms']):,.0f} ms / TTFT {float(v3['opt_flex/trial0']['ttft_p95_ms']):.0f}"),
+        ("lptt=128 (opt_triton_lptt128 · 4 ch)", float(v3["opt_triton_lptt128/trial0"]["offered_rps"]), float(v3["opt_triton_lptt128/trial1"]["offered_rps"]), "amber", f"10.0: TTFT {float(v3['opt_triton_lptt128/trial1']['ttft_p95_ms']):.1f} ms FAIL"),
+        ("cg512 (opt_best_cg512 · cold comp.)", float(v3["opt_best_cg512/trial0"]["offered_rps"]), float(v3["opt_best_cg512/trial1"]["offered_rps"]), "neutral", f"12.5: E2E {float(v3['opt_best_cg512/trial1']['e2e_p95_ms']):,.0f} ms FAIL"),
+        ("--no-async-scheduling (vs Best 12.0)", 0.0, float(v3["opt_best_noasync/trial0"]["offered_rps"]), "fail", f"12.0: E2E {float(v3['opt_best_noasync/trial0']['e2e_p95_ms']):,.0f} ms FAIL"),
     ]
 
     for i, (label, pass_r, fail_r, kind, reason) in enumerate(ablations):
@@ -512,7 +532,7 @@ def build_optimization_waterfall(v3: dict[str, dict[str, str]], cf: dict[str, di
     out.write_text("".join(parts))
 
 
-def build_step_histogram(artifacts_root: Path, out: Path) -> None:
+def build_step_histogram(v3: dict[str, dict[str, str]], cf: dict[str, dict[str, str]], artifacts_root: Path, out: Path) -> None:
     W, H = 1280, 560
     parts = [
         svg_header(
@@ -524,12 +544,14 @@ def build_step_histogram(artifacts_root: Path, out: Path) -> None:
         )
     ]
 
+    e2e_l192 = float(v3["opt_triton_lptt192/trial1"]["e2e_p95_ms"])
+    e2e_l172 = float(v3["opt_best_lptt172/trial0"]["e2e_p95_ms"])
     configs = [
-        ("lptt=0 · nochunk @ 9.5 rps", artifacts_root / "goodput-v3/opt_triton_nochunk/trial0/requests.jsonl", CORAL, "20.2% ≥28 ms · 54–60 ms prefill spike · e2e p95 1,464 ms"),
-        ("lptt=256 @ 9.5 rps", artifacts_root / "goodput-v3/opt_triton_lptt256/trial0/requests.jsonl", AMBER, "37.4% ≥28 ms · 30–36 ms chunk spike · e2e p95 1,392 ms"),
-        ("lptt=192 @ 10.2 rps (cliff edge)", artifacts_root / "goodput-v3/opt_triton_lptt192/trial1/requests.jsonl", VIOLET, "18.0% ≥28 ms · 26–30 ms cluster · e2e p95 1,480 ms"),
-        ("lptt=172 @ 10.2 rps (WINNER)", artifacts_root / "goodput-v3/opt_best_lptt172/trial0/requests.jsonl", CYAN, "0.00% ≥28 ms · cliff GONE · e2e p95 1,224 ms (−256 ms)"),
-        ("lptt=128 @ 10.0 rps (4 chunks)", artifacts_root / "goodput-v3/opt_triton_lptt128/trial1/requests.jsonl", EMERALD, "0.02% ≥28 ms · TTFT p95 131.3 ms FAIL (>120 ms SLO)"),
+        ("lptt=0 · nochunk @ 9.5 rps", artifacts_root / "goodput-v3/opt_triton_nochunk/trial0/requests.jsonl", CORAL, f"54–62 ms prefill spike · e2e p95 {float(v3['opt_triton_nochunk/trial0']['e2e_p95_ms']):,.0f} ms"),
+        ("lptt=256 @ 9.5 rps", artifacts_root / "goodput-v3/opt_triton_lptt256/trial0/requests.jsonl", AMBER, f"30–36 ms chunk spike · e2e p95 {float(v3['opt_triton_lptt256/trial0']['e2e_p95_ms']):,.0f} ms"),
+        ("lptt=192 @ 10.2 rps (cliff edge)", artifacts_root / "goodput-v3/opt_triton_lptt192/trial1/requests.jsonl", VIOLET, f"26–30 ms cluster · e2e p95 {e2e_l192:,.0f} ms"),
+        ("lptt=172 @ 10.2 rps (WINNER)", artifacts_root / "goodput-v3/opt_best_lptt172/trial0/requests.jsonl", CYAN, f"cliff GONE · e2e p95 {e2e_l172:,.0f} ms ({e2e_l172 - e2e_l192:+.0f} ms)"),
+        ("lptt=128 @ 10.0 rps (4 chunks)", artifacts_root / "goodput-v3/opt_triton_lptt128/trial1/requests.jsonl", EMERALD, f"TTFT p95 {float(v3['opt_triton_lptt128/trial1']['ttft_p95_ms']):.1f} ms FAIL (>120 ms SLO)"),
     ]
 
     bin_min, bin_max, bin_w = 8, 64, 2
@@ -567,8 +589,10 @@ def build_step_histogram(artifacts_root: Path, out: Path) -> None:
         ge28 = sum(1 for v in itls if v >= 28.0) / total * 100.0
         parsed.append((label, col, note, shares, total, ge28))
 
-    # Scale each row to its own clean max capped at 68% for readability (show uniform scale 0-70%)
+    # Shared y-scale across all rows (0–70%; max observed bin is ~62.2%)
     y_cap = 70.0
+    if max_share_global > y_cap:
+        y_cap = max_share_global * 1.05
     for i, (label, col, note, shares, total, ge28) in enumerate(parsed):
         ry = top_y + 4 + i * row_h
         is_winner = "WINNER" in label
@@ -595,20 +619,26 @@ def build_step_histogram(artifacts_root: Path, out: Path) -> None:
 
         # Right callout
         parts.append(f'<text x="{gx+gw+14}" y="{ry+28}" font-family="{FONT_MONO}" font-size="11.5" font-weight="700" fill="{col}">{ge28:.2f}% ≥28 ms</text>')
-        parts.append(f'<text x="{gx+gw+14}" y="{ry+45}" font-family="{FONT_SANS}" font-size="10.2" fill="{TEXT if is_winner else MUTED}">{escape(note.split("·", 1)[1].strip())}</text>')
+        parts.append(f'<text x="{gx+gw+14}" y="{ry+45}" font-family="{FONT_SANS}" font-size="10.2" fill="{TEXT if is_winner else MUTED}">{escape(note)}</text>')
 
     # Cliff threshold line on top
     parts.append(f'<line x1="{x28:.1f}" y1="{top_y+2}" x2="{x28:.1f}" y2="{top_y+len(configs)*row_h+2}" stroke="{CORAL}" stroke-width="1.6" stroke-dasharray="5,3"/>')
     parts.append(f'<rect x="{x28-44:.1f}" y="{top_y-16}" width="88" height="17" rx="4" fill="#230b14" stroke="{CORAL}" stroke-width="0.9"/>')
     parts.append(f'<text x="{x28:.1f}" y="{top_y-4.5}" text-anchor="middle" font-family="{FONT_MONO}" font-size="9.2" font-weight="700" fill="{CORAL}">28 ms cliff</text>')
 
-    # Confirmed 200s note pill
+    # Confirmed 200s note pill (computed directly from rep2_best/requests.jsonl)
+    r2_itls = load_itls_ms(artifacts_root / "goodput-v3-confirm/rep2_best/trial0/requests.jsonl")
+    r2_cnt = Counter(int(v // bin_w) * bin_w for v in r2_itls)
+    r2_n = len(r2_itls)
+    r2_ge28 = sum(1 for v in r2_itls if v >= 28.0) / r2_n * 100.0
+    r2_imx = float(cf["rep2_best/trial0"]["itl_max_ms"])
+    base_imx = mean(float(cf[k]["itl_max_ms"]) for k in ("rep1_base/trial0", "rep2_base/trial0", "rep3_base/trial0"))
     parts.append(f'<rect x="36" y="{H-72}" width="{W-72}" height="28" rx="6" fill="{PANEL_ALT}" stroke="{CYAN}" stroke-opacity="0.35" stroke-width="1"/>')
     parts.append(
         f'<text x="52" y="{H-54}" font-family="{FONT_MONO}" font-size="10" fill="{CYAN}">'
-        f'200 s confirmation check (rep2_best · lptt=172 @ 12.0 req/s · n=151,200 ITLs): '
-        f'<tspan fill="{EMERALD}" font-weight="700">0.00% ≥28 ms</tspan>'
-        f'<tspan fill="{MUTED}"> · peak cluster 22–24 ms (50.2%) + 12–14 ms (24.1%) · ITL max 27.98 ms (−53.0% vs baseline 59.03 ms)</tspan>'
+        f'200 s confirmation check (rep2_best · lptt=172 @ 12.0 req/s · n={r2_n:,} ITLs): '
+        f'<tspan dx="3" fill="{EMERALD}" font-weight="700">{r2_ge28:.2f}% ≥28 ms</tspan>'
+        f'<tspan dx="6" fill="{MUTED}">· peak bins 22–24 ms ({r2_cnt[22]/r2_n*100:.1f}%) + 12–14 ms ({r2_cnt[12]/r2_n*100:.1f}%) · ITL max {r2_imx:.2f} ms ({(r2_imx/base_imx-1)*100:+.1f}% vs base {base_imx:.2f} ms)</tspan>'
         f'</text>'
     )
 
@@ -616,7 +646,7 @@ def build_step_histogram(artifacts_root: Path, out: Path) -> None:
         svg_footer(
             W,
             H,
-            "Source: raw requests.jsonl streams in artifacts/goodput-v3/ & goodput-v3-confirm/ · Shared y-scale 0–70% per row · 512/172 = 2.98 → 3 chunks (≤172 tok + ≤18 decode ≈ 190 tokens).",
+            f"Source: raw requests.jsonl (goodput-v3 & confirm) · y-scale 0–{y_cap:.0f}% · 3 chunks: ≤172 + 17 decode = 189 tok @ 12.0 rps.",
         )
     )
     out.write_text("".join(parts))
@@ -632,6 +662,7 @@ def build_metric_dashboard(cf: dict[str, dict[str, str]], out: Path) -> None:
 
     b_rps, o_rps = avg(base_keys, "achieved_rps"), avg(best_keys, "achieved_rps")
     b_out, o_out = avg(base_keys, "output_tok_s"), avg(best_keys, "output_tok_s")
+    o_in = avg(best_keys, "input_tok_s")
     b_tot, o_tot = avg(base_keys, "total_tok_s"), avg(best_keys, "total_tok_s")
     b_gib, o_gib = avg(base_keys, "output_tok_s_per_gib"), avg(best_keys, "output_tok_s_per_gib")
     b_tj, o_tj = avg(base_keys, "output_tok_per_j"), avg(best_keys, "output_tok_per_j")
@@ -639,10 +670,12 @@ def build_metric_dashboard(cf: dict[str, dict[str, str]], out: Path) -> None:
     b_i99, o_i99 = avg(base_keys, "itl_p99_ms"), avg(best_keys, "itl_p99_ms")
     b_imx, o_imx = avg(base_keys, "itl_max_ms"), avg(best_keys, "itl_max_ms")
     b_conc, o_conc = avg(base_keys, "num_requests_running"), avg(best_keys, "num_requests_running")
+    o_kv = avg(best_keys, "kv_cache_usage_perc") * 100.0
     b_vram, o_vram = avg(base_keys, "peak_mib"), avg(best_keys, "peak_mib")
     b_ttft, o_ttft = avg(base_keys, "ttft_p95_ms"), avg(best_keys, "ttft_p95_ms")
     b_e2e, o_e2e = avg(base_keys, "e2e_p95_ms"), avg(best_keys, "e2e_p95_ms")
     b_imn, o_imn = avg(base_keys, "itl_mean_ms"), avg(best_keys, "itl_mean_ms")
+    o_lags = [float(cf[k]["lag_p95_ms"]) for k in best_keys]
 
     # Matched load (40s)
     m_row = cf["best_curve/trial1"]
@@ -663,13 +696,13 @@ def build_metric_dashboard(cf: dict[str, dict[str, str]], out: Path) -> None:
     cards = [
         ("SLO-PASSING GOODPUT", f"{o_rps/b_rps:.2f}×", f"+{(o_rps/b_rps-1)*100:.1f}%", f"{b_rps:.2f} → {o_rps:.2f} req/s", CYAN, "url(#cyanBar)", b_rps / o_rps, 1.0, "Higher is better · 0 errors"),
         ("OUTPUT THROUGHPUT", f"{o_out:.1f}", "tok/s", f"{b_out:.1f} → {o_out:.1f} tok/s ({o_out/b_out:.2f}×)", CYAN, "url(#cyanBar)", b_out / o_out, 1.0, "Sustained decode @ 12.0 req/s"),
-        ("TOTAL THROUGHPUT (IN+OUT)", f"{o_tot:,.0f}", "tok/s", f"{b_tot:,.0f} → {o_tot:,.0f} tok/s ({o_tot/b_tot:.2f}×)", VIOLET, "url(#violetBar)", b_tot / o_tot, 1.0, "6,121 in + 765 out tok/s"),
+        ("TOTAL THROUGHPUT (IN+OUT)", f"{o_tot:,.0f}", "tok/s", f"{b_tot:,.0f} → {o_tot:,.0f} tok/s ({o_tot/b_tot:.2f}×)", VIOLET, "url(#violetBar)", b_tot / o_tot, 1.0, f"{o_in:,.0f} in + {o_out:,.0f} out tok/s"),
         ("MEMORY EFFICIENCY", f"{o_gib:.1f}", "tok/s/GiB", f"{b_gib:.1f} → {o_gib:.1f} ({o_gib/b_gib:.2f}×)", VIOLET, "url(#violetBar)", b_gib / o_gib, 1.0, f"Peak VRAM {o_vram:.1f} MiB (+{o_vram-b_vram:.1f} MiB)"),
         ("ENERGY EFFICIENCY*", f"{o_tj/b_tj:.2f}×", f"+{(o_tj/b_tj-1)*100:.1f}%", f"{b_tj:.2f} → {o_tj:.2f} out tok/J", EMERALD, "url(#emeraldBar)", b_tj / o_tj, 1.0, "*~100 W SW_POWER_CAP active"),
-        ("ENERGY PER REQUEST*", f"{(o_jr/b_jr-1)*100:.1f}%", "J/req", f"{b_jr:.2f} → {o_jr:.2f} J/req (0.37×)", EMERALD, "url(#emeraldBar)", o_jr / b_jr, 1.0, "Lower is better · NVML mean W"),
-        ("ITL p99 (TAIL SMOOTHNESS)", f"{(o_i99/b_i99-1)*100:.1f}%", "ms", f"{b_i99:.2f} → {o_i99:.2f} ms (0.45×)", CYAN_SOFT, "url(#cyanBar)", o_i99 / b_i99, 1.0, "Lower is better · chunked lptt=172"),
-        ("ITL MAX (WORST STALL)", f"{(o_imx/b_imx-1)*100:.1f}%", "ms", f"{b_imx:.2f} → {o_imx:.2f} ms (0.47×)", CYAN_SOFT, "url(#cyanBar)", o_imx / b_imx, 1.0, "Lower is better · 0 steps ≥28 ms"),
-        ("CONCURRENCY & VRAM", f"{o_conc/b_conc:.2f}×", f"+{(o_vram/b_vram-1)*100:.2f}% VRAM", f"{b_conc:.0f} → {o_conc:.0f} reqs · KV p95 45.6%", VIOLET, "url(#violetBar)", b_conc / o_conc, 1.0, "0 preemptions · 0 waiting"),
+        ("ENERGY PER REQUEST*", f"{(o_jr/b_jr-1)*100:.1f}%", "J/req", f"{b_jr:.2f} → {o_jr:.2f} J/req ({o_jr/b_jr:.2f}×)", EMERALD, "url(#emeraldBar)", o_jr / b_jr, 1.0, "Lower is better · NVML mean W"),
+        ("ITL p99 (TAIL SMOOTHNESS)", f"{(o_i99/b_i99-1)*100:.1f}%", "ms", f"{b_i99:.2f} → {o_i99:.2f} ms ({o_i99/b_i99:.2f}×)", CYAN_SOFT, "url(#cyanBar)", o_i99 / b_i99, 1.0, "Lower is better · chunked lptt=172"),
+        ("ITL MAX (WORST STALL)", f"{(o_imx/b_imx-1)*100:.1f}%", "ms", f"{b_imx:.2f} → {o_imx:.2f} ms ({o_imx/b_imx:.2f}×)", CYAN_SOFT, "url(#cyanBar)", o_imx / b_imx, 1.0, "Lower is better · 0 steps ≥28 ms"),
+        ("CONCURRENCY & VRAM", f"{o_conc/b_conc:.2f}×", f"+{(o_vram/b_vram-1)*100:.2f}% VRAM", f"{b_conc:.0f} → {o_conc:.0f} reqs · KV p95 {o_kv:.1f}%", VIOLET, "url(#violetBar)", b_conc / o_conc, 1.0, "0 preemptions · 0 waiting"),
     ]
 
     cols, rows_n = 3, 3
@@ -709,7 +742,7 @@ def build_metric_dashboard(cf: dict[str, dict[str, str]], out: Path) -> None:
         f'TTFT p95 {b_ttft:.1f} → {o_ttft:.1f} ms (≤120 SLO)  ·  '
         f'E2E p95 {b_e2e:.0f} → {o_e2e:.0f} ms (≤1,500 SLO)  ·  '
         f'ITL mean {b_imn:.1f} → {o_imn:.1f} ms  ·  '
-        f'<tspan fill="{MUTED}">lag p95 1.71–1.90 ms</tspan>'
+        f'<tspan fill="{MUTED}">lag p95 {min(o_lags):.2f}–{max(o_lags):.2f} ms</tspan>'
         f'</text>'
     )
     parts.append(f'<text x="52" y="{sy+44}" font-family="{FONT_MONO}" font-size="10" font-weight="700" fill="{EMERALD}">MATCHED 4.30 rps (40 s):</text>')
@@ -744,7 +777,7 @@ def main() -> None:
 
     build_latency_vs_rate(v3, cf, res_dir / "latency_vs_rate.svg")
     build_optimization_waterfall(v3, cf, res_dir / "optimization_waterfall.svg")
-    build_step_histogram(args.artifacts_root, res_dir / "step_histogram.svg")
+    build_step_histogram(v3, cf, args.artifacts_root, res_dir / "step_histogram.svg")
     build_metric_dashboard(cf, res_dir / "metric_dashboard.svg")
     print("Generated 4 SVGs in", res_dir)
 

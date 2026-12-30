@@ -1,6 +1,6 @@
 # SLOKern Capacity Optimization Report — Qwen3-1.7B BF16 on RTX 5060 Laptop
 
-> **Claim Status:** **MEASURED** (primary results recomputed from immutable local `requests.jsonl` traces + NVML telemetry) · **TESTED** (harness/evaluator/contract verification) · **STATIC** (frozen protocol specs & future proposals).  
+> **Claim Status:** **MEASURED** (primary results recomputed from immutable local `requests.jsonl` traces + NVML telemetry) · **TESTED** (harness/evaluator/contract verification) · **STATIC** (frozen protocol specs & future proposals).
 > **Verdict:** **VERIFIED (`3×200 s` alternating confirmations passed)** — `TRITON_ATTN` + `--no-enforce-eager` + `--max-num-seqs 32` + `--long-prefill-token-threshold 172` delivers **2.7875× (+178.75%) SLO-passing goodput** (`4.2886 → 11.9544 req/s`, **765.08 output tok/s**, **6,885.72 total tok/s**) within **+0.48% (+31.0 MiB) peak VRAM** and **0 errors / 0 preemptions / 0 grouped requests** across **9,780 confirmed requests**.
 
 **Artifacts & Reproducible Exports:**
@@ -85,7 +85,7 @@ Alternating order `base → best → base → best → base → best` eliminates
 | `rep3_best/trial0` | `9f8c5bc` | `54` | `76` | `2,505` | `99.6%` | `12.00 / 11.9541` | `111.97` | **`+8.03`** | `1,435.49` | **`+64.51`** | `25.50 / 27.37` | `765.06` | `8.28` | `1.85 / 2.42` | `0 / 0` | `FEASIBLE` |
 
 - **Mean ± spread check:** Between-repeat `achieved_rps` spread on Best is `0.0010 req/s` (`11.9540–11.9550`), versus an improvement of `+7.6658 req/s` — a **>7,600× signal-to-spread ratio**.
-- **Thermal-soak step explanation:** `rep1_best_r2` started cold (`42 °C` chassis after cooldown), boosting average SM clocks to `2,530 MHz` (`0–50 s: 2,542 MHz`, `50–150 s: 2,529 MHz`, `150–200 s: 2,522 MHz`). `rep2_best` (`53 °C` start) and `rep3_best` (`54 °C` start) settled at a steady-state **`sm ≈ 2,505 MHz`** (`150–200 s` window: `2,504 MHz` both!), bringing `TTFT p95` to `111.18–111.97 ms` (tightest margin **`8.03 ms`**) and `E2E p95` to `1,421.76–1,435.49 ms` (tightest margin **`64.51 ms`**). Even fully heat-soaked, every repeat passes with zero errors.
+- **Thermal-soak step explanation:** `rep1_best_r2` started cold (`42 °C` chassis after cooldown), boosting average SM clocks to `2,530.3 MHz` (`[0–50 s]: 2,542.5 MHz`, `[50–150 s]: 2,528.7 MHz`, `[150–200 s]: 2,517.0 MHz`). `rep2_best` (`53 °C` start; `2,526.9 → 2,508.9 → 2,502.1 MHz`) and `rep3_best` (`54 °C` start; `2,507.1 → 2,505.4 → 2,499.3 MHz`) settled right around **`sm ≈ 2,500–2,505 MHz`** in the final `150–200 s` window, bringing `TTFT p95` to `111.18–111.97 ms` (tightest margin **`8.03 ms`**) and `E2E p95` to `1,421.76–1,435.49 ms` (tightest margin **`64.51 ms`**). Even fully heat-soaked, every repeat passes with zero errors.
 - **†Commit note:** `rep1_base` ran on `aa2b79b` prior to `gc.json` delta capture in `9f8c5bc`; no serving-path code changed between `aa2b79b` and `9f8c5bc`.
 
 ---
@@ -119,7 +119,7 @@ Every arm below kept the exact same model, revision, `max_model_len=1024`, `gpu_
 
 **Technical Corrections Grounded in Raw Logs:**
 1. **`opt_b12x` 2-chunk-per-arrival verification:** Recomputing engine-step intervals from `requests.jsonl` (clustering timestamps within `4 ms`) shows `opt_b12x` emitted **`757` steps `≥28 ms` across `380` arrivals at `9.5 req/s` (`1.99×`)** and **`796` steps `≥28 ms` across `400` arrivals at `10.0 req/s` (`1.99×`)** — matching `opt_triton_lptt256` (`758` steps `≥28 ms` / `380` arrivals = `1.99×`), not unchunked `opt_triton_nochunk` (`379` / `380` = `1.00×`). B12X still lost on step duration (`34–40 ms` chunk cluster vs. `30–36 ms` on Triton) and KV cache (`17,920` vs. `18,432–20,992` tokens).
-2. **`opt_best_cg512` cold-compile activation difference:** `server.log` proves `opt_best_cg512` incurred a **cold `torch.compile` (`6.64 s`)** and kept `0.57 GiB` transient activations (`16,896` KV tokens, `0.27 GiB` CUDA graphs, `peak_mib = 6,254.4`), whereas `opt_best_lptt172` hit the compile cache (`0.22 s`) and kept `0.31 GiB` transient activations (`20,992` KV tokens, `0.10 GiB` graphs, `peak_mib = 6,532.4`). Its `12.0 req/s` latency matched the winner (`1,445.1` vs. `1,443.8 ms`), so raising capture size gave zero throughput benefit while reducing KV headroom.
+2. **`opt_best_cg512` cold-compile activation difference:** `server.log` proves `opt_best_cg512` incurred a **cold `torch.compile` (`6.64 s`)** and kept `0.57 GiB` transient activations (`16,896` KV tokens, `0.27 GiB` CUDA graphs, `peak_mib = 6,254.4`), whereas `opt_best_lptt172` hit the compile cache (`0.22 s`) and kept `0.31 GiB` transient activations (`20,992` KV tokens, `0.10 GiB` graphs, `peak_mib = 6,532.4`). (`opt_triton` also cold-compiled in `6.32 s` with `0.57 GiB` transient activations and `18,432` KV tokens, confirming that the extra `0.26 GiB` transient footprint accompanies cold compilation.) Its `12.0 req/s` latency matched the winner (`1,445.1` vs. `1,443.8 ms`), so raising capture size gave zero throughput benefit while reducing KV headroom.
 3. **`opt_best_lptt172_hi/trial2` (`²`)**: `itl_max = 55.67 ms` coincided with a client lag spike (`lag_max = 33.45 ms`) prior to the `9f8c5bc` GC-free streaming fix. With `9f8c5bc`, `rep1_best_r2..rep3_best` achieved `lag_max = 2.38–2.54 ms` and `itl_max = 27.37–27.98 ms`.
 
 ---
@@ -132,14 +132,14 @@ Recomputing 2 ms inter-token interval histograms directly from raw `requests.jso
 
 | Config (Raw `requests.jsonl`) | ITL Samples (`n`) | Engine Steps `≥28 ms` / Total | ITL `≥28 ms` Share | Dominant Clusters | E2E p95 (ms) | TTFT p95 (ms) |
 |---|---:|---:|---:|---|---:|---:|
-| `lptt=0` · nochunk @ `9.5 rps` | `23,940` | `379 / 1,895` (`20.0%`) | `20.18%` | `10–14 ms` (`78.7%`) + **`54–60 ms` (`20.2%`)** | `1,463.9` | `88.0` |
-| `lptt=256` @ `9.5 rps` | `23,940` | `758 / 1,986` (`38.2%`) | `37.39%` | `10–14 ms` (`60.6%`) + **`30–36 ms` (`37.4%`)** | `1,391.7` | `97.0` |
-| `lptt=192` @ `10.2 rps` | `25,704` | **`333 / 1,914` (`17.4%`)** | **`17.95%`** | `10–14 ms` (`34.8%`) + **`26–30 ms` (`42.9%`)** | `1,480.2` | `109.8` |
-| **`lptt=172` @ `10.2 rps` (WINNER)** | `25,704` | **`0 / 2,296` (`0.0%`)** | **`0.00%`** | `10–14 ms` (`47.1%`) + **`20–24 ms` (`50.3%`)** | **`1,223.9` (`−256.4 ms`)** | **`96.9` (`−13.0 ms`)** |
-| **`lptt=172` @ `12.0 rps` (`rep2_best`, `200 s`)** | `151,200` | — (`0.00%` ITLs) | **`0.00%`** | `10–14 ms` (`25.2%`) + **`20–26 ms` (`73.7%`)** | `1,421.8` | `111.2` |
-| `lptt=128` @ `10.0 rps` (4 chunks) | `25,200` | — | `0.02%` | `10–14 ms` (`17.9%`) + `20–24 ms` (`78.8%`) | `1,457.8` | **`131.3` (FAIL)** |
+| `lptt=0` · nochunk @ `9.5 rps` | `23,940` | `379 / 1,895` (`20.0%`) | `20.18%` | `10–14 ms` (`78.7%`) + **`54–62 ms` (`20.2%`)** | `1,463.9` | `88.0` |
+| `lptt=256` @ `9.5 rps` | `23,940` | `758 / 1,986` (`38.2%`) | `37.39%` | `10–14 ms` (`60.6%`) + **`30–36 ms` (`37.1%`)** | `1,391.7` | `97.0` |
+| `lptt=192` @ `10.2 rps` | `25,704` | **`333 / 1,914` (`17.4%`)** | **`17.95%`** | `10–14 ms` (`34.8%`) + **`26–30 ms` (`42.8%`)** | `1,480.2` | `109.8` |
+| **`lptt=172` @ `10.2 rps` (WINNER)** | `25,704` | **`0 / 2,296` (`0.0%`)** | **`0.00%`** | `10–14 ms` (`47.1%`) + **`20–24 ms` (`50.4%`)** | **`1,223.9` (`−256.4 ms`)** | **`96.9` (`−13.0 ms`)** |
+| **`lptt=172` @ `12.0 rps` (`rep2_best`, `200 s`)** | `151,200` | **`0 / 9,699` (`0.0%`)** | **`0.00%`** | `10–14 ms` (`25.2%`) + **`20–26 ms` (`73.7%`)** | `1,421.8` | `111.2` |
+| `lptt=128` @ `10.0 rps` (4 chunks) | `25,200` | `0 / 1,977` (`0.0%`) | `0.02%` | `10–14 ms` (`17.9%`) + `20–24 ms` (`78.8%`) | `1,457.8` | **`131.3` (FAIL)** |
 
-**Empirical Interpretation:** Each `512`-token prompt split with `lptt=172` yields `ceil(512 / 172) = 3` prefill chunks (`≤172` tokens each). Even with `17` concurrent decode tokens (`rep1..3_best`), total scheduled tokens stay at **`≤189` tokens per step**, empirically sitting just below a sharp Triton step-time jump around **`M ≈ 192` tokens** (`lptt=192 + ~15 decode ≈ 207 > 192`). Reducing `lptt` further to `128` forces a 4th chunk (`ceil(512 / 128) = 4`), eliminating prefill stalls but inflating TTFT p95 to `131.3 ms` (`INFEASIBLE`). `lptt=172` sits at the exact sweet spot for `512`-token prompts on this GPU/backend combination. *(Internal Triton tile dispatch is inferred from step clustering; no GPU kernel profiler trace was captured.)*
+**Empirical Interpretation:** Each `512`-token prompt split with `lptt=172` yields `ceil(512 / 172) = 3` prefill chunks (`≤172` tokens each). At confirmed `12.0 req/s` (`rep1..3_best`, `p95 = max = 17` concurrent running requests), total scheduled tokens stay at **`≤189` tokens per step**, empirically sitting just below a sharp Triton step-time jump around **`M ≈ 192` tokens** (`lptt=192 + ~15 decode ≈ 207 > 192`). *(Note: `40 s` boundary screens at `12.2–12.4 req/s` briefly reached `18` concurrent requests.)* Reducing `lptt` further to `128` forces a 4th chunk (`ceil(512 / 128) = 4`), eliminating prefill stalls but inflating TTFT p95 to `131.3 ms` (`INFEASIBLE`). `lptt=172` sits at the exact sweet spot for `512`-token prompts on this GPU/backend combination. *(Internal Triton tile dispatch is inferred from step clustering; no GPU kernel profiler trace was captured.)*
 
 ---
 
@@ -152,7 +152,7 @@ Recomputing 2 ms inter-token interval histograms directly from raw `requests.jso
 | `goodput-v2/base03` | `22a9a30` | `KeyboardInterrupt("terminated")` during server init | Interrupted startup; no scored trials. |
 | `goodput-v3/base01` | `f6365c2` | `KeyboardInterrupt("terminated")` during server init | Interrupted startup; `1da1009` refined `SW_POWER_CAP` vs. `0xe8` throttle abort mask. |
 | `goodput-v3/base02` | `1da1009` | Completed `warm` + `warm-s60-0` (`52 °C`), shut down (`45 °C`) | `pmon` cooling gap disrupted start gate; fixed in `aa2b79b` by direct NVML boundary snapshots. |
-| `goodput-v3-confirm/rep1_best` | `aa2b79b` | `46` warmup cooling rounds (`warm-trial0-0..88`, `62 °C`), zero scored trials | Warmup probe kept chassis above `58.25 + 2.0 °C` gate; fixed in `9f8c5bc` (cool-chassis thermal gate) and rerun cleanly as `rep1_best_r2`. |
+| `goodput-v3-confirm/rep1_best` | `aa2b79b` | `46` warmup dirs (`warm` + `45` `warm-trial0-0..88`; peak `66 °C`), zero scored trials | Warmup probe kept chassis above `58.25 + 2.0 °C` gate; fixed in `9f8c5bc` (cool-chassis thermal gate) and rerun cleanly as `rep1_best_r2`. |
 | `goodput-v3/best_boundary/trial4` | `aa2b79b` | `FEASIBLE` @ `12.0 rps` (`200 s`), **but `lag_max = 24.46 ms`, `itl_max = 102.18 ms`** | Client Gen-2 GC pauses under retained task list; fixed in `9f8c5bc` via eager task reaping + streaming GC-free window (`gen1/gen2 GC = 0`, `lag_max ≤ 2.54 ms`). |
 | `goodput-v3/opt_best_lptt172_hi/trial2` | `aa2b79b` | `FEASIBLE` @ `12.0 rps` (`40 s`), `lag_max = 33.45 ms`, `itl_max = 55.67 ms` | Same pre-`9f8c5bc` client GC pause window; excluded from confirmation metrics. |
 | Harness audit (`f258dcd`) | `f258dcd` | Post-run guard tightening (**TESTED**, no new GPU runs) | Pre-`mkdir` global budget check, `attention_backend`/`lptt` readback verification, idle-watts settle, strict JSON (`allow_nan=False`), persistent EngineCore CPU PID filter. |
@@ -196,6 +196,7 @@ Recomputing 2 ms inter-token interval histograms directly from raw `requests.jso
 
 ```bash
 # Recompute immutable CSV summaries directly from raw JSONL + host telemetry
+# (Python csv.DictWriter emits RFC-4180 CRLF line endings; git diff --check flags \r on CSVs)
 PYTHONPATH=src ../local-vllm/venv/bin/python scripts/capacity_summary.py ../goodput-v3 \
   > docs/results/goodput-v3-summary.csv
 PYTHONPATH=src ../local-vllm/venv/bin/python scripts/capacity_summary.py ../goodput-v3-confirm \

@@ -75,7 +75,9 @@ def test_detect_system_info_windows_success(tmp_path):
             stat.ullAvailPhys = int(10.0 * (1024**3))
             return 1
 
-        with patch("ctypes.windll.kernel32.GlobalMemoryStatusEx", side_effect=mock_global_memory, create=True):
+        from types import SimpleNamespace
+        fake_windll = SimpleNamespace(kernel32=SimpleNamespace(GlobalMemoryStatusEx=mock_global_memory))
+        with patch("ctypes.windll", fake_windll, create=True):
             audit = detect_system_info(tmp_path)
 
             assert audit.os_name == "Windows"

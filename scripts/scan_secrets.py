@@ -73,7 +73,12 @@ EXCLUSIONS = [
     re.compile(r'test_fake_api_key_1234567890'),
     re.compile(r'sk-test-secret-value-99999'),
     re.compile(r'monetary_cost_per_1k_requests'),
-    re.compile(r'monetary_cost_per_token')
+    re.compile(r'monetary_cost_per_token'),
+    # Dummy placeholders in docs/tests/config examples
+    re.compile(r'your-actual-api-key'),
+    re.compile(r'shell-parsed-key-12345'),
+    re.compile(r'sk-super-secret-key-12345'),
+    re.compile(r'raw_token\s*=\s*"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9"'),
 
 ]
 

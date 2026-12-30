@@ -9,6 +9,8 @@ import pytest
 from slokern.engine.serving.base import ServingRequest
 from slokern.engine.serving.vllm import VLLMServingAdapter
 
+pytestmark = pytest.mark.live
+
 
 @pytest.fixture(scope="module")
 def live_adapter():

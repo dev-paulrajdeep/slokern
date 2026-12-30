@@ -64,6 +64,7 @@ async def _async_dispatch_loop(
     prompts: Optional[List[str]],
     artificial_dispatch_delay_ms: float,
     is_cancelled: Optional[Callable[[], bool]] = None,
+    progress_callback: Optional[Callable[[int, int, Optional[float]], None]] = None,
 ) -> LoadGeneratorResult:
     """Core asynchronous dispatch and measurement loop."""
     prompt_list = prompts if prompts else [
@@ -78,6 +79,12 @@ async def _async_dispatch_loop(
     schedule = ArrivalSchedule.from_workload_spec(workload, seed=seed, start_time=t_start)
     bounded = os.environ.get("SLOKERN_BOUNDED_DISPATCH") == "1"
     slots = schedule if bounded else list(schedule)
+    total_slots = len(schedule) if hasattr(schedule, "__len__") else (
+        workload.warmup_requests + workload.total_requests
+        if hasattr(workload, "warmup_requests") and hasattr(workload, "total_requests")
+        else 0
+    )
+    completed_progress = 0
 
     async def _dispatch_single_request(slot: ArrivalSlot) -> None:
         async with semaphore:
@@ -214,6 +221,13 @@ async def _async_dispatch_loop(
                         )
 
             recorder.record(measurement)
+            nonlocal completed_progress
+            if progress_callback is not None:
+                completed_progress += 1
+                current_ttft = None
+                if measurement.first_token_at is not None:
+                    current_ttft = round((measurement.first_token_at - measurement.sent_at) * 1000.0, 2)
+                progress_callback(completed_progress, total_slots or completed_progress, current_ttft)
 
     # Open-loop dispatch schedule
     tasks: List[asyncio.Task[None]] = []
@@ -670,6 +684,7 @@ class LoadGeneratorRunner:
                 prompts=prompt_list,
                 artificial_dispatch_delay_ms=artificial_dispatch_delay_ms,
                 is_cancelled=lambda: self._cancel_requested,
+                progress_callback=progress_callback,
             )
 
             if loop is not None and loop.is_running():
